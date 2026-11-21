@@ -1,0 +1,11 @@
+html, body { height: 100%; margin: 0; overflow: hidden; background: #1b252e; color: #bdc9d0; font: 12px/1.3 Arial, sans-serif; }
+body { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+#map-link { display: flex; min-height: 0; padding: 10px; justify-content: center; align-items: center; }
+canvas, img { width: 100%; height: 100%; object-fit: contain; }
+[hidden] { display: none; }
+#status { margin: 0; padding: 4px 8px 8px; text-align: center; }
+body[data-stale="true"] canvas { opacity: .5; }
+.map-v2 { color-scheme: dark; background: #111316; }
+.map-v2 body { background: transparent; }
+.map-v2 #map-link { padding: 8px 12px 0; }
+.map-v2 #status { color: #9099a7; font-size: clamp(9px, 2.6vw, 14px); padding: 3px 4px 6px; }

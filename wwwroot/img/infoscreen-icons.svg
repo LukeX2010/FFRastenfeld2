@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="siren" viewBox="0 0 24 24"><path d="M5 17h14l-1-7a6 6 0 0 0-12 0l-1 7Zm-1 0h16v3H4zM2 9l-1-1m20 1 2-1M5 4 4 3m15 1 1-1M12 2V1"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h2m4 3h2"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  <symbol id="crew" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2V5Zm6-2v15m6-12v15"/></symbol>
+  <symbol id="radio" viewBox="0 0 24 24"><circle cx="12" cy="11" r="2"/><path d="m9 21 3-8 3 8m-8-6a7 7 0 0 1 0-9m10 9a7 7 0 0 0 0-9M4 18a11 11 0 0 1 0-15m16 15a11 11 0 0 0 0-15"/></symbol>
+  <symbol id="archive" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8m-10 4h6"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M13 4h7v7m0-7L10 14m0-9H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="notice" viewBox="0 0 24 24"><path d="m3 10 14-5v14L3 14v-4Zm3 5 2 6h3l-2-5m11-7 2-1m-2 5h2"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="flame" viewBox="0 0 24 24"><path d="M13 2c1 5-3 6-2 10 2-1 3-3 3-5 4 3 6 6 5 10a7.5 7.5 0 0 1-14-2c0-5 5-8 8-13Z"/></symbol>
+  <symbol id="tool" viewBox="0 0 24 24"><path d="M14 5a5 5 0 0 0-6 6L3 16a2.8 2.8 0 0 0 4 4l6-6a5 5 0 0 0 6-6l-3 3-3-3 3-3Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/></symbol>
+  <symbol id="cloud" viewBox="0 0 24 24"><path d="M6 18a5 5 0 1 1 .5-10A7 7 0 0 1 20 10a4 4 0 0 1-1 8Z"/></symbol>
+  <symbol id="rain" viewBox="0 0 24 24"><path d="M5 15a4 4 0 1 1 .8-7.8 6 6 0 0 1 11.5 1.2A3.5 3.5 0 0 1 20 15M8 17l-1 3m6-3-1 3m6-3-1 3"/></symbol>
+  <symbol id="snow" viewBox="0 0 24 24"><path d="M12 2v20M3.5 7l17 10m0-10-17 10M9 4l3 3 3-3M9 20l3-3 3 3m-12-9 4-1-1-4m15 7-4 1 1 4"/></symbol>
+  <symbol id="storm" viewBox="0 0 24 24"><path d="M6 15a4.5 4.5 0 1 1 .4-9A6 6 0 0 1 18 8a4 4 0 0 1 1 7m-6-4-4 6h4l-2 5 6-8h-4z"/></symbol>
+  <symbol id="fog" viewBox="0 0 24 24"><path d="M5 13a4 4 0 0 1 .6-7.9 6 6 0 0 1 11.6 2A3.5 3.5 0 0 1 20 13M3 16h14m-9 4h13"/></symbol>
+  <symbol id="chevron-left" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></symbol>
+  <symbol id="chevron-right" viewBox="0 0 24 24"><path d="m10 5 7 7-7 7"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8V4Z"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5m-4-4a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/></symbol>
+  <symbol id="fullscreen" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4m0 3v.1"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="warning" viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v.1"/></symbol>
+  <symbol id="sun-cloud" viewBox="0 0 24 24"><path d="M9 2v2M2 9h2m.2-4.8 1.4 1.4m8.8-1.4L13 5.6M5.2 12a4.5 4.5 0 1 1 7.6-4.4"/><path d="M8 20a4 4 0 1 1 .6-7.9 5.5 5.5 0 0 1 10.5 1.8A3.1 3.1 0 0 1 19 20Z"/></symbol>
+  <symbol id="moon-cloud" viewBox="0 0 24 24"><path d="M18 8A7 7 0 0 1 10 1a7 7 0 0 0-5 12"/><path d="M7 21a4 4 0 1 1 .6-7.9 5.5 5.5 0 0 1 10.5 1.8A3.1 3.1 0 0 1 18 21Z"/></symbol>
+  <symbol id="overcast" viewBox="0 0 24 24"><path d="M7 10a4 4 0 0 1 7-4 4 4 0 0 1 7 3M6 20a4 4 0 1 1 .6-7.9 5.5 5.5 0 0 1 10.5 1.8A3.1 3.1 0 0 1 17 20Z"/></symbol>
+  <symbol id="drizzle" viewBox="0 0 24 24"><path d="M5 14a4 4 0 1 1 .8-7.8 6 6 0 0 1 11.5 1.2A3.5 3.5 0 0 1 20 14M7 18v.1m5-.1v.1m5-.1v.1m-7 3v.1m5-.1v.1"/></symbol>
+  <symbol id="heavy-rain" viewBox="0 0 24 24"><path d="M5 13a4 4 0 1 1 .8-7.8 6 6 0 0 1 11.5 1.2A3.5 3.5 0 0 1 20 13M7 16l-2 5m8-5-2 5m8-5-2 5"/></symbol>
+  <symbol id="sleet" viewBox="0 0 24 24"><path d="M5 13a4 4 0 1 1 .8-7.8 6 6 0 0 1 11.5 1.2A3.5 3.5 0 0 1 20 13M6 16l-1 3m13-3-1 3m-5-3v6m-2.6-4.5 5.2 3m-5.2 0 5.2-3"/></symbol>
+  <symbol id="sun-rain" viewBox="0 0 24 24"><path d="M8 1v2M1 8h2m.1-4.9 1.4 1.4m8.4-1.4-1.4 1.4M4.5 11a4.5 4.5 0 1 1 7.7-4.3M7 16a3.5 3.5 0 1 1 .6-6.9 5 5 0 0 1 9.5 1.5A2.8 2.8 0 0 1 18 16M9 19l-1 3m6-3-1 3m6-3-1 3"/></symbol>
+  <symbol id="moon-rain" viewBox="0 0 24 24"><path d="M17 7a6 6 0 0 1-7-6 6 6 0 0 0-4 11M7 16a3.5 3.5 0 1 1 .6-6.9 5 5 0 0 1 9.5 1.5A2.8 2.8 0 0 1 18 16M9 19l-1 3m6-3-1 3m6-3-1 3"/></symbol>
+  <symbol id="hail" viewBox="0 0 24 24"><path d="M5 13a4 4 0 1 1 .8-7.8 6 6 0 0 1 11.5 1.2A3.5 3.5 0 0 1 20 13m-7-3-4 6h4l-2 5 6-8h-4"/><circle cx="5" cy="19" r="1"/><circle cx="20" cy="19" r="1"/></symbol>
+  <symbol id="weather-unavailable" viewBox="0 0 24 24"><path d="M6 18a5 5 0 1 1 .5-10A7 7 0 0 1 20 10a4 4 0 0 1-1 8H6ZM4 3l16 18"/></symbol>
+</svg>

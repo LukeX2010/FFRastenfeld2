@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>WASTL Live-Einsatzkarte Niederösterreich</title>
+  <link rel="icon" href="/img/logo_rastenfeld.jpg">
+  <link rel="stylesheet" href="/css/infoscreen-map.css">
+  <script src="/js/infoscreen-map-init.js"></script>
+  <script type="module" src="/js/infoscreen-map.js"></script>
+</head>
+<body>
+  <a id="map-link" href="https://infoscreen.florian10.info/ows/wastlmobileweb/" target="_blank" rel="noopener noreferrer" aria-label="WASTL bei FF Krems öffnen">
+    <img id="fallback" src="/img/infoscreen-noe.svg" alt="Übersichtskarte Niederösterreich · Rastenfeld">
+    <canvas id="map" width="1000" height="920" hidden role="img" aria-label="WASTL Live-Warnstufenkarte Niederösterreich"></canvas>
+  </a>
+  <p id="status" role="status">Live-Daten werden geladen …</p>
+</body>
+</html>

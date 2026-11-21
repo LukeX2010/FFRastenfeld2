@@ -3,6 +3,30 @@ export class ApiError extends Error {
 }
 export class GitStore {
   constructor(env, fetcher = fetch) { this.env = env; this.fetch = fetcher; }
+  livePrivate = new Map();
+  privateMetadata;
+  async readCurrentPrivate(path, optional = false) {
+    const repo = this.repo(true);
+    if (!this.privateMetadata || this.privateMetadata.expires <= Date.now()) {
+      const metadata = await this.api(repo, '');
+      if (!metadata.private) throw new ApiError(503, 'Das Entwürfe-Repository muss privat sein.');
+      this.privateMetadata = { branch: this.env.DRAFTS_BRANCH || metadata.default_branch, expires: Date.now() + 60000 };
+    }
+    const branch = this.privateMetadata.branch;
+    const key = `${repo}:${branch}:${path}`;
+    const previous = this.livePrivate.get(key);
+    const response = await this.fetch(`https://api.github.com/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(branch)}`, {
+      headers: { Authorization: `Bearer ${this.env.GITHUB_TOKEN}`, 'User-Agent': 'FFRastenfeld-Infoscreen', Accept: 'application/vnd.github.raw+json',
+        'X-GitHub-Api-Version': '2022-11-28', 'Cache-Control': 'no-cache', ...(previous?.etag ? { 'If-None-Match': previous.etag } : {}) },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.status === 304 && previous) return previous.data;
+    if (optional && response.status === 404) { this.livePrivate.delete(key); return null; }
+    if (!response.ok) throw new ApiError(502, `Infoscreen-Datei konnte nicht gelesen werden (HTTP ${response.status}).`);
+    const data = await response.json();
+    this.livePrivate.set(key, { etag: response.headers.get('etag'), data });
+    return data;
+  }
   repo(privateRepo = false) {
     const repo = this.env[privateRepo ? 'DRAFTS_REPO' : 'GITHUB_REPO'];
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '') || !this.env.GITHUB_TOKEN)

@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
 Allow: /_framework/
+Disallow: /admin
+Disallow: /api/
 
 Sitemap: https://ffrastenfeld.at/sitemap.xml

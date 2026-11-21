@@ -50,6 +50,7 @@ test('repository metadata request has no trailing slash (GitHub rejects it)', as
 import assert from 'node:assert/strict';
 import { createHandler, makePublication, postToDraft, hash, passwordHash } from '../server/admin.mjs';
 import { GitStore, ApiError } from '../server/github.mjs';
+import { createInfoscreenHandler } from '../server/infoscreen.mjs';
 
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6SAAAAABJRU5ErkJggg==';
 const image=(caption,extra={})=>({id:caption,name:caption,dataUrl:png,caption,isTitleImage:false,isInformationOnly:false,...extra});
@@ -100,3 +101,95 @@ test('AI receives image data AND existing text; key is header only',async()=>{le
 test('settings never expose secrets, stale password invalidates session',async()=>{const{handler,cookie}=await fixture();const text=await(await handler(req('/settings',undefined,cookie))).text();assert(!text.includes(env.SESSION_SECRET));assert(!text.includes(env.ADMIN_PASSWORD_HASH));const newHandler=createHandler({...env,ADMIN_PASSWORD_HASH:passwordHash('changed')});assert.equal((await newHandler(req('/posts',undefined,cookie))).status,401);});
 test('GitHub transaction uses one tree and non-force reference update',async()=>{const calls=[];const store=new GitStore(env,async(url,options)=>{calls.push({url,body:JSON.parse(options.body)});return Response.json({sha:'abc'});});await store.commit({repo:'test/site',head:'old',tree:'oldtree',branch:'main'},[{path:'posts.json',content:'[]'},{path:'img/a.jpg',content:'AA==',encoding:'base64'}],'Test');assert.equal(calls.filter(c=>c.url.endsWith('/git/trees')).length,1);assert.equal(calls.at(-1).body.force,false);assert.deepEqual(calls.find(c=>c.url.endsWith('/git/commits')).body.parents,['old']);});
 test('public draft repository is rejected',async()=>{const store=new GitStore(env,async()=>Response.json({private:false}));await assert.rejects(store.snapshot(true),/privat/);});
+
+test("infoscreen edits are private by default and conflicting changes are rejected", async () => {
+  const { handler, cookie, store } = await fixture();
+  const { revision } = await (await handler(req("/infoscreen", undefined, cookie))).json();
+  const event = {
+    id: "visible-event-123", kind: "event", title: "Monatsübung", date: "2099-12-01",
+    time: "19:00", location: "Feuerwehrhaus", details: "", visible: true,
+  };
+  const changes = {
+    revision, archiveCount: 3, rotationSeconds: 15,
+    entries: [
+      event,
+      { ...event, id: "hidden-event-123", title: "Interner Termin", visible: false },
+      { ...event, id: "future-notice-123", kind: "notice", title: "Geplanter Hinweis", until: event.date },
+      { ...event, id: "past-event-123", title: "Vergangener Termin", date: "2000-01-01" },
+    ],
+  };
+  assert.equal((await handler(req("/infoscreen", changes))).status, 401);
+  assert.equal((await handler(req("/infoscreen", {
+    ...changes, entries: [{ ...event, date: "2026-02-30" }],
+  }, cookie))).status, 400);
+  const writes = await Promise.all([
+    handler(req("/infoscreen", changes, cookie)),
+    handler(req("/infoscreen", changes, cookie)),
+  ]);
+  assert.deepEqual(writes.map(response => response.status).sort(), [200, 409]);
+  assert.equal(store.commits.filter(commit => commit.repo === "public").length, 0);
+  assert.equal(store.data.private["activity.json"].filter(entry => entry.action === "infoscreen.updated").length, 1);
+
+  const publicHandler = createInfoscreenHandler(env, { store });
+  const request = new Request("https://ffrastenfeld.at/api/infoscreen");
+  const response = await publicHandler(request);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.archiveCount, 3);
+  assert.deepEqual(result.entries.map(entry => entry.title), ["Monatsübung"]);
+  assert.equal(result.entries[0].until, null);
+  assert.equal("revision" in result, false);
+  assert.equal("visible" in result.entries[0], false);
+});
+
+test("the weather endpoint validates and caches the data for Rastenfeld", async () => {
+  const request = new Request("https://ffrastenfeld.at/api/infoscreen/weather");
+  let calls = 0;
+  const handler = createInfoscreenHandler(env, {
+    fetch: async url => {
+      assert.equal(new URL(url).searchParams.get("latitude"), "48.574");
+      calls++;
+      return Response.json({ current: { temperature_2m: 3.7, weather_code: 2, is_day: 1 } });
+    },
+  });
+  assert.deepEqual(await (await handler(request)).json(), { temperature: 3.7, code: 2, isDay: true });
+  assert.equal((await handler(request)).status, 200);
+  assert.equal(calls, 1);
+  const failed = createInfoscreenHandler(env, { fetch: async () => Response.json({ current: null }) });
+  assert.equal((await failed(request)).status, 503);
+});
+
+test("a saved calendar is visible on the next read without a public commit or website build", async () => {
+  const { handler, cookie, store } = await fixture();
+  const live = createInfoscreenHandler(env, { store });
+  const request = new Request("https://ffrastenfeld.at/api/infoscreen");
+  assert.deepEqual((await (await live(request)).json()).entries, []);
+  const current = await (await handler(req("/infoscreen", undefined, cookie))).json();
+  const event = { id: "live-event-12345", kind: "event", title: "Direkt gekoppelt", date: "2099-12-01", time: "19:00", location: "Feuerwehrhaus", details: "", visible: true };
+  assert.equal((await handler(req("/infoscreen", { ...current, entries: [event] }, cookie))).status, 200);
+  const response = await live(request);
+  assert.equal(response.headers.get("Netlify-CDN-Cache-Control"), "no-store");
+  assert.equal((await response.json()).entries[0].title, "Direkt gekoppelt");
+  assert.equal(store.commits.filter(commit => commit.repo === "public").length, 0);
+  assert.equal((await live(new Request("https://ffrastenfeld.at/.netlify/functions/infoscreen"))).status, 200);
+});
+
+test("live calendar reads use conditional GitHub requests and validate repository privacy", async () => {
+  const calls = [];
+  let version = 1;
+  const store = new GitStore(env, async (url, options) => {
+    calls.push({ url, headers: options.headers });
+    if (url.endsWith("/test/private")) return Response.json({ private: true, default_branch: "main" });
+    if (options.headers["If-None-Match"] === `v${version}`) return new Response(null, { status: 304 });
+    return Response.json({ entries: [{ title: `Termin ${version}` }] }, { headers: { ETag: `v${version}` } });
+  });
+  assert.equal((await store.readCurrentPrivate("infoscreen.json")).entries[0].title, "Termin 1");
+  assert.equal((await store.readCurrentPrivate("infoscreen.json")).entries[0].title, "Termin 1");
+  version = 2;
+  assert.equal((await store.readCurrentPrivate("infoscreen.json")).entries[0].title, "Termin 2");
+  assert.equal(calls.length, 4);
+  assert.equal(calls[2].headers["If-None-Match"], "v1");
+  assert.ok(calls[1].url.endsWith("contents/infoscreen.json?ref=main"));
+  const exposed = new GitStore(env, async () => Response.json({ private: false }));
+  await assert.rejects(exposed.readCurrentPrivate("infoscreen.json"), /privat/);
+});

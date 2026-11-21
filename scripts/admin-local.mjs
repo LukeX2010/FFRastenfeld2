@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { parseEnv } from "node:util";
 import { readFile, mkdir, writeFile, rename } from "node:fs/promises";
 import { resolve, extname, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createHandler } from "../server/admin.mjs";
+import { createInfoscreenHandler } from "../server/infoscreen.mjs";
 import { ApiError } from "../server/github.mjs";
 
 // Local sandbox storage. Never modifies the real posts.json or publishes to GitHub.
@@ -25,12 +27,39 @@ export class LocalStore {
     return file;
   }
   async read(snap, path, optional = false) {
+    if (!snap.privateRepo && path === "wwwroot/data/posts.json") {
+      const website = JSON.parse(await readFile(resolve(path), "utf8"));
+      let snapshot;
+      try {
+        snapshot = JSON.parse(await readFile(this.location(snap, path), "utf8"));
+      } catch (error) {
+        if (error.code === "ENOENT") return website;
+        throw error;
+      }
+      // Old snapshots also contain a copy of every unedited website post.
+      // Only publications associated with a local draft belong to the preview.
+      const extra = [];
+      const used = new Set(website.map(post => post.Id));
+      let nextId = Math.max(0, ...used, ...snapshot.map(post => post.Id)) + 1;
+      for (const post of snapshot) {
+        if (!post.AdminPublicationHash || !/^[\w-]{1,80}$/.test(post.AdminDraftId || "")) continue;
+        const draft = await this.read({ privateRepo: true }, `drafts/${post.AdminDraftId}.json`, true);
+        if (!draft) continue;
+        const index = website.findIndex(item => item.AdminDraftId === post.AdminDraftId ||
+          (item.Slug === post.Slug && (item.Id === post.Id || item.Kategorie === post.Kategorie)));
+        if (index >= 0) website[index] = { ...post, Id: website[index].Id };
+        else {
+          const id = used.has(post.Id) ? nextId++ : post.Id;
+          used.add(id);
+          extra.push({ ...post, Id: id });
+        }
+      }
+      return [...extra, ...website];
+    }
     try {
       return JSON.parse(await readFile(this.location(snap, path), "utf8"));
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
-      if (path === "wwwroot/data/posts.json")
-        return JSON.parse(await readFile(resolve(path), "utf8"));
       if (optional) return null;
       throw new ApiError(404, "Datei nicht gefunden.");
     }
@@ -50,13 +79,14 @@ export class LocalStore {
     return "lokal-" + randomUUID();
   }
 }
-if (process.env.NODE_ENV !== "test") {
+if (process.env.NODE_ENV !== "test" && process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   Object.assign(process.env, parseEnv(await readFile(process.env.ADMIN_ENV_FILE || '.env.local', 'utf8')));
-  const store = new LocalStore();
+  const store = new LocalStore(process.env.ADMIN_DATA_DIRECTORY || ".admin-data");
   const handler = createHandler(
     { ...process.env, LOCAL_EDITOR: "true" },
     { store },
   );
+  const infoscreen = createInfoscreenHandler(process.env, { store });
   const root = resolve("wwwroot");
   const builtRoot = resolve('.publish/wwwroot');
   const mime = {
@@ -75,6 +105,12 @@ if (process.env.NODE_ENV !== "test") {
     try {
       const origin = `http://${req.headers.host}`;
       const url = new URL(req.url, origin);
+      if (url.pathname === "/api/infoscreen" || url.pathname.startsWith("/api/infoscreen/")) {
+        const response = await infoscreen(new Request(url, { method: req.method }));
+        res.writeHead(response.status, Object.fromEntries(response.headers));
+        res.end(Buffer.from(await response.arrayBuffer()));
+        return;
+      }
       if (url.pathname.startsWith("/api/admin/")) {
         const chunks = [];
         let size = 0;
@@ -108,7 +144,9 @@ if (process.env.NODE_ENV !== "test") {
         return;
       }
       let data;
-      if (path === '/data/posts.json' || path.startsWith('/img/posts/')) {
+      if (path === '/data/posts.json') {
+        data = JSON.stringify(await store.read(await store.snapshot(), 'wwwroot/data/posts.json'));
+      } else if (path.startsWith('/img/posts/')) {
         try { data = await readFile(store.location(await store.snapshot(), 'wwwroot'+path)); } catch(e) { if(e.code !== 'ENOENT')throw e; }
       }
       if (!data) {

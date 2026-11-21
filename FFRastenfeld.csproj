@@ -21,4 +21,9 @@
     </ItemGroup>
     <Copy SourceFiles="@(_WasmSourceMap)" DestinationFolder="$(PublishDir)wwwroot/_framework" SkipUnchangedFiles="true" />
   </Target>
+  <Target Name="EnsureLocalInfoscreenApi" AfterTargets="Build"
+          Condition="'$(Configuration)' == 'Debug' and '$(DesignTimeBuild)' != 'true' and '$(CI)' != 'true'">
+    <Exec Command="node &quot;$(MSBuildProjectDirectory)/scripts/infoscreen-local.mjs&quot; --ensure"
+          WorkingDirectory="$(MSBuildProjectDirectory)" ContinueOnError="WarnAndContinue" />
+  </Target>
 </Project>

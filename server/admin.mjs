@@ -6,6 +6,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { ApiError, GitStore } from "./github.mjs";
+import { infoscreenPath, readInfoscreen, validateInfoscreen } from "./infoscreen.mjs";
 import { publicationBudget } from './budget.mjs';
 
 const categories = ["FF-News", "Einsätze", "Ausbildung", "Feuerwehrjugend"];
@@ -245,6 +246,7 @@ export function createHandler(env, dependencies = {}) {
   const store = dependencies.store || new GitStore(env);
   const fetcher = dependencies.fetch || fetch;
   const postsPath = env.POSTS_PATH || "wwwroot/data/posts.json";
+  let infoscreenWrite = Promise.resolve();
   const sign = (text) =>
     createHmac("sha256", env.SESSION_SECRET || "")
       .update(text)
@@ -417,6 +419,25 @@ export function createHandler(env, dependencies = {}) {
         return reply({ ok: true }, 200, { "Set-Cookie": cookie("") });
       }
       requireValue(actor, "Bitte erneut anmelden.", 401);
+      if (route === "/infoscreen" && request.method === "GET")
+        return reply(await readInfoscreen(store, await store.snapshot(true)));
+      if (route === "/infoscreen" && request.method === "POST") {
+        const changes = await body(request);
+        const next = validateInfoscreen(changes);
+        const write = infoscreenWrite.then(async () => {
+          const snap = await store.snapshot(true);
+          const current = await readInfoscreen(store, snap);
+          requireValue(changes.revision === current.revision,
+            "Der Infoscreen wurde inzwischen geändert. Bitte lade den Bereich neu.", 409);
+          await store.commit(snap, [
+            jsonFile(infoscreenPath, next),
+            await activityFile(snap, activity(actor, "infoscreen.updated")),
+          ], "Redaktion: Infoscreen");
+        });
+        infoscreenWrite = write.catch(() => {});
+        await write;
+        return reply(next);
+      }
       if(route === '/budget' && request.method === 'GET')
         return reply(publicationBudget(await store.read(await store.snapshot(true),'publication-usage.json',true) || []));
       if(route === '/activity' && request.method === 'GET')

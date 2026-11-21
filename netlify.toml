@@ -14,7 +14,12 @@
   [headers.values]
     X-Frame-Options = "SAMEORIGIN"
     X-Content-Type-Options = "nosniff"
-    Content-Security-Policy = "script-src 'self' 'wasm-unsafe-eval' https://cloud.umami.is; frame-src https://www.instagram.com https://infoscreen.florian10.info https://www.google.com https://www.youtube-nocookie.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
+    Content-Security-Policy = "script-src 'self' 'wasm-unsafe-eval' https://cloud.umami.is; frame-src 'self' https://www.instagram.com https://infoscreen.florian10.info https://www.feuerwehr-krems.at https://www.google.com https://www.youtube-nocookie.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
+
+[[headers]]
+  for = "/infoscreen-map.html"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://infoscreen.florian10.info; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
 
 [[headers]]
   for = "/assets/site/*"
@@ -30,6 +35,18 @@
   for = "/fonts/*"
   [headers.values]
     Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/infoscreen*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/Infoscreen/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-cache"
 
 [[headers]]
   for = "/admin/*"

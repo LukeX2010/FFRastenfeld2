@@ -110,6 +110,9 @@ const defaultImage = { image: `${origin}/img/cover.jpg`, imageAlt: "Einsatzfahrz
 const routes = Object.fromEntries(Object.entries(pages).map(([path, [title, description]]) =>
   [path, { title, description, canonical: origin + path, type: "website", ...defaultImage }]));
 routes["/"].structuredData = structuredData;
+for (const [path, title] of [["/infoscreen", "Infoscreen | FF Rastenfeld"], ["/Infoscreen/V2", "Infoscreen V2 | FF Rastenfeld"], ["/infoscreen/v2", "Infoscreen V2 | FF Rastenfeld"]]) {
+  routes[path] = { title, description: "Interner Feuerwehr-Infoscreen mit Einsatzlage, Terminen und Wetter.", noindex: true };
+}
 
 const publishedPosts = [];
 for (const post of JSON.parse(postsJson.replace(/^\uFEFF/, ""))) {
@@ -198,7 +201,8 @@ for (const [path, metadata] of Object.entries(routes)) {
 
 // Keep the local SPA fallback in the source. On Netlify, only known URLs get 200.
 const redirects = redirectRules.replace(/^\/\*\s+\/index\.html\s+200\s*$/m, "").trimEnd();
-const sitemapUrls = Object.values(routes).map(({ canonical }) => `  <url><loc>${escapeHtml(canonical)}</loc></url>`);
+const sitemapUrls = Object.values(routes).filter(page => page.canonical && !page.noindex)
+  .map(({ canonical }) => `  <url><loc>${escapeHtml(canonical)}</loc></url>`);
 await Promise.all([
   writeFile(join(publish, "appsettings.json"), JSON.stringify(settings)),
   writeFile(join(publish, "_redirects"), [redirects, ...rewrites, ""].join("\n")),
@@ -211,4 +215,4 @@ await Promise.all([
   ].join("\n")),
 ]);
 
-console.log(`Generated metadata and sitemap for ${Object.keys(routes).length} public URLs.`);
+console.log(`Generated ${Object.keys(routes).length} routes; sitemap contains ${sitemapUrls.length} public URLs.`);

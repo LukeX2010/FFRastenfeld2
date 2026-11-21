@@ -1,4 +1,6 @@
 /api/admin/* /.netlify/functions/admin/:splat 200
+/api/infoscreen /.netlify/functions/infoscreen 200
+/api/infoscreen/* /.netlify/functions/infoscreen/:splat 200
 /admin /admin/index.html 200
 /admin/* /admin/index.html 200
 /einsaetze/keinbild /einsaetze/pkw-bergung-nach-auffahrunfall 301

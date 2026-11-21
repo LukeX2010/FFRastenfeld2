@@ -40,6 +40,14 @@ public class DataService
         await _postsLoadTask;
     }
 
+    public Task RefreshPostsAsync()
+    {
+        if (_postsLoadTask is null || _postsLoadTask.IsCompleted)
+            _postsLoadTask = LoadPostsAsync();
+
+        return _postsLoadTask;
+    }
+
     public List<Post> GetPosts() => _posts;
 
     public async Task<List<Post>> GetPostsAsync()
@@ -126,7 +134,8 @@ public class DataService
         {
             try
             {
-                var posts = await _httpClient.GetFromJsonAsync<List<Post>>(AddCacheBuster(postsUrl), PostJsonOptions);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                var posts = await _httpClient.GetFromJsonAsync<List<Post>>(AddCacheBuster(postsUrl), PostJsonOptions, timeout.Token);
                 _posts = posts?.Where(post => post.Kategorie is "Einsätze" or "FF-News" or "Ausbildung")
                     .ToList() ?? new List<Post>();
                 return;
@@ -138,7 +147,6 @@ public class DataService
         }
 
         Console.Error.WriteLine($"Posts konnten nicht geladen werden: {string.Join(" | ", errors)}");
-        _posts = new List<Post>();
     }
 
     private IEnumerable<string> GetPostsUrls()

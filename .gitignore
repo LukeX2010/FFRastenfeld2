@@ -1,5 +1,6 @@
 bin/
 obj/
+.idea/workspace.xml
 node_modules/
 .env
 whatsapp-bot/.env
@@ -15,5 +16,7 @@ AdminServer/appsettings.Development.json
 .netlify/
 .admin-data/
 .publish/
+.playwright-cli/
+output/playwright/
 netlify/functions/*.zip
 netlify/functions/manifest.json

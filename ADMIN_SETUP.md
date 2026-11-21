@@ -14,13 +14,25 @@ npm start
 
 Dann http://localhost:5050/admin öffnen. Der Server läuft, solange Prozess und Laptop laufen. Er lauscht nur auf dem Laptop, nicht im WLAN.
 
-Entwürfe, Einstellungen und Test-Veröffentlichungen landen ausschließlich im ignorierten Ordner `.admin-data`. Die echte `wwwroot/data/posts.json` und GitHub bleiben unverändert. Gemini-Aufrufe sind echte API-Aufrufe. Die öffentliche lokale Vorschau verwendet diese Testkopie. Für deren Blazor-Dateien einmal ausführen:
+Entwürfe, Einstellungen und Test-Veröffentlichungen landen ausschließlich im ignorierten Ordner `.admin-data`. Die echte `wwwroot/data/posts.json` und GitHub bleiben unverändert. Gemini-Aufrufe sind echte API-Aufrufe. Die lokale Vorschau lädt die aktuellen Website-Beiträge und ergänzt die in dieser Redaktion testweise veröffentlichten Änderungen. Für deren Blazor-Dateien einmal ausführen:
 
 ```powershell
 dotnet publish FFRastenfeld.csproj -c Release -o .publish
 ```
 
 Der alte C#-Ordner `AdminServer` ist nicht mehr der Startpunkt. Der neue Admin-Start benötigt keinen erneuten .NET-Build und vermeidet die früheren Cache-Dateisperren.
+
+## Infoscreen lokal
+
+Nach Änderungen an Razor-Dateien `dotnet publish FFRastenfeld.csproj -c Release -o .publish` ausführen und `npm start` starten. Den Infoscreen unter http://localhost:5050/infoscreen oder http://localhost:5050/Infoscreen/V2 öffnen.
+
+Auch `dotnet run` bzw. die Rider-Vorschau auf Port 5000 unterstützt beide Infoscreens: Ein Debug-Build startet automatisch die schreibgeschützte lokale Daten-API auf `127.0.0.1:5051` (Node.js erforderlich). Wetter, Kalender, WASTL-Karte und Einsatzrückblick verwenden dieselben Datenquellen wie die vollständige Vorschau. Die lokale API akzeptiert nur Browserzugriffe von lokalen HTTP-Adressen. Bei Bedarf lässt sie sich mit `node scripts/infoscreen-local.mjs --ensure` starten. Im veröffentlichten Betrieb werden weiterhin ausschließlich die normalen `/api/infoscreen`-Endpunkte verwendet.
+
+Termine und Hinweise werden unter `/admin` → **Infoscreen** im privaten Entwürfe-Repository gespeichert. Sie benötigen keinen Website-Commit und keinen Netlify-Build. Beide Ansichten lesen Änderungen spätestens nach zehn Sekunden; eine geöffnete V2 im selben Browser wird zusätzlich direkt nach dem Speichern benachrichtigt. GitHub-Abfragen verwenden ETags; unveränderte Kalender werden nicht wieder vollständig übertragen. Der öffentliche Endpunkt gibt ausschließlich freigegebene, aktuelle Einträge zurück und wird nicht im CDN zwischengespeichert.
+
+Die V2 lädt WASTL-Karte und Einsatzrückblick jede Minute. Die klassische Ansicht lädt den Rückblick alle zwei Minuten. Beide zeigen bis zu zwölf Meldungen der letzten 24 Stunden, Orte im Raum Rastenfeld zuerst, danach weitere NÖ-Meldungen. Übungen sind ausgenommen. Bei Verbindungsproblemen bleiben bereits geladene Meldungen sichtbar und der Abruf wird automatisch wiederholt. Die Karte kennzeichnet einen älteren Stand bzw. zeigt bei nicht erreichbarer Quelle eine Übersichtskarte. WASTL liefert Informationen, keine Alarmierung.
+
+Die Bilder des letzten Einsatzes werden vollständig eingepasst. Ein bis drei Bilder stehen nebeneinander; weitere Bilder wechseln in Gruppen nach zwölf Sekunden.
 
 ## Online auf Netlify
 

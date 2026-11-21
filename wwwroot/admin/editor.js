@@ -59,7 +59,7 @@ async function api(route, data) {
     );
   }
   if (!res.ok) {
-    if (res.status === 401 && !draft) login();
+    if (res.status === 401 && !draft && !dirty) login();
     throw new Error(
       value.message || "Die Anfrage konnte nicht abgeschlossen werden.",
     );
@@ -85,9 +85,10 @@ async function task(fn) {
 const on = (selector, event, handler) =>
   root.querySelector(selector)?.addEventListener(event, handler);
 function header() {
-  return `<header class="topbar"><div class="brand"><img src="/img/logo.jpg" alt=""><div><strong>${esc(currentUser?.displayName || 'FF Rastenfeld')}</strong><small>ANGEMELDET · ${esc(currentUser?.username || 'REDAKTION')}</small></div></div><div class="toplinks"><button id="activity">Aktivitäten</button><a href="/" target="_blank" rel="noopener">Website ansehen ↗</a><button id="logout" class="subtle">Abmelden</button></div></header>${settings?.local ? '<div class="local">Lokaler Test · Änderungen bleiben auf diesem Laptop. Keine Veröffentlichung ins Internet.</div>' : ""}`;
+  return `<header class="topbar"><div class="brand"><img src="/img/logo.jpg" alt=""><div><strong>${esc(currentUser?.displayName || 'FF Rastenfeld')}</strong><small>ANGEMELDET · ${esc(currentUser?.username || 'REDAKTION')}</small></div></div><div class="toplinks"><button id="infoscreen">Infoscreen</button><button id="activity">Aktivitäten</button><a href="/" target="_blank" rel="noopener">Website ansehen ↗</a><button id="logout" class="subtle">Abmelden</button></div></header>${settings?.local ? '<div class="local">Lokaler Test · Änderungen bleiben auf diesem Laptop. Keine Veröffentlichung ins Internet.</div>' : ""}`;
 }
 function logoutBind() {
+  on("#infoscreen", "click", () => { if (leave()) task(infoscreenPage); });
   on('#activity','click',()=>{if(leave())task(activityPage);});
   on("#logout", "click", () =>
     task(async () => {
@@ -104,6 +105,138 @@ function leave() {
   return (
     !dirty || confirm("Es gibt ungespeicherte Änderungen. Wirklich verlassen?")
   );
+}
+
+async function infoscreenPage() {
+  let screen = await api("/infoscreen");
+  draft = null;
+  dirty = false;
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Vienna" }).format(new Date());
+  let savedAt = null;
+
+  function state(entry) {
+    if (!entry.visible) return ["Entwurf", "draft"];
+    if (entry.kind === "event") {
+      const clock = new Intl.DateTimeFormat("de-AT", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+      return entry.date < today || entry.date === today && entry.time && entry.time <= clock ? ["Vergangen", "past"] : ["Im Infoscreen", "live"];
+    }
+    if (entry.until < today) return ["Abgelaufen", "past"];
+    return entry.date > today ? ["Geplant", "planned"] : ["Im Infoscreen", "live"];
+  }
+
+  function updateSaveState() {
+    const status = root.querySelector("#screen-save-status");
+    if (status) status.textContent = dirty ? "Ungespeicherte Änderungen" : savedAt ? `Gespeichert um ${savedAt} Uhr · automatisch verbunden` : "Alle Änderungen gespeichert";
+    const button = root.querySelector("#screen-save-button");
+    if (button) button.disabled = !dirty;
+  }
+
+  function editField(entry, name, label, type, attrs = "") {
+    return `<label>${label}<input type="${type}" data-field="${name}" value="${esc(entry[name])}" ${attrs}></label>`;
+  }
+
+  function render() {
+    const entryPanels = screen.entries.map(entry => {
+      const notice = entry.kind === "notice";
+      const [label, status] = state(entry);
+      return `<fieldset class="panel screen-entry" data-id="${esc(entry.id)}">
+        <legend>${notice ? "Hinweis" : "Termin"} <span class="screen-entry-state" data-state="${status}">${label}</span></legend>
+        <div class="grid">
+          <div class="wide">${editField(entry, "title", "Titel", "text", "required maxlength=100")}</div>
+          ${editField(entry, "date", notice ? "Anzeigen ab" : "Datum", "date", "required")}
+          ${notice
+            ? editField(entry, "until", "Anzeigen bis (einschließlich)", "date", "required")
+            : editField(entry, "time", "Uhrzeit", "time") + editField(entry, "location", "Ort", "text", "maxlength=100")}
+          <label class="wide">Zusatztext<textarea data-field="details" rows="2" maxlength="160">${esc(entry.details)}</textarea></label>
+        </div>
+        <div class="screen-entry-actions">
+          <label><input type="checkbox" data-field="visible" ${entry.visible ? "checked" : ""}> Öffentlich anzeigen</label>
+          <button type="button" class="danger subtle" data-remove>Entfernen</button>
+        </div>
+      </fieldset>`;
+    }).join("");
+
+    root.innerHTML = header() + `<main>
+      <button id="back" class="back">← Zur Übersicht</button>
+      <div class="heading">
+        <div><h1>Infoscreen verwalten</h1><p>Termine und Hinweise direkt mit dem Feuerwehrhaus verbinden.</p></div>
+        <div class="actions"><a class="screen-preview-link" href="/Infoscreen/V2" target="_blank" rel="noopener">Infoscreen V2 öffnen ↗</a><a href="/infoscreen" target="_blank" rel="noopener">Klassische Ansicht ↗</a></div>
+      </div>
+      <section class="screen-live-info"><span class="screen-live-dot"></span><div><strong>Direkt verbunden. Kein Website-Build nötig.</strong><p>Sichtbare Termine und Hinweise erscheinen spätestens beim nächsten Abruf innerhalb von zehn Sekunden. Einsätze und Fotos kommen automatisch aus den veröffentlichten Berichten.</p></div></section>
+      <form id="screen-form">
+        <section class="panel">
+          <h2>Anzeige</h2>
+          <div class="grid">
+            <label>Ältere Einsätze<select name="archiveCount">${[3, 4].map(n => `<option value="${n}" ${screen.archiveCount === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+            <label>Termine, Hinweise und Meldungen wechseln alle … Sekunden<input name="rotationSeconds" type="number" min="8" max="60" required value="${screen.rotationSeconds}"></label>
+          </div>
+        </section>
+        <h2>Termine und Hinweise</h2>
+        <p class="help">Aktiviere „Öffentlich anzeigen“, um einen Eintrag im Infoscreen freizugeben. Vergangene Termine und abgelaufene Hinweise bleiben hier bearbeitbar. Hinweise erscheinen in der unteren Leiste.</p>
+        <div class="actions screen-new">
+          <button type="button" data-add="event">＋ Termin</button>
+          <button type="button" data-add="notice">＋ Hinweis</button>
+        </div>
+        ${entryPanels || '<p class="empty">Noch keine Termine oder Hinweise angelegt.</p>'}
+        <div class="screen-save"><span id="screen-save-status" role="status"></span><div class="actions"><button type="button" id="screen-reload">Neu laden</button><button class="primary" id="screen-save-button" type="submit">Änderungen speichern</button></div></div>
+      </form>
+    </main>`;
+
+    logoutBind();
+    updateSaveState();
+    on("#screen-reload", "click", () => { if (leave()) task(infoscreenPage); });
+    on("#back", "click", () => { if (leave()) { dirty = false; overview(); } });
+    const form = root.querySelector("#screen-form");
+    form.addEventListener("input", ({ target }) => {
+      const row = target.closest("[data-id]");
+      if (row) {
+        const entry = screen.entries.find(item => item.id === row.dataset.id);
+        entry[target.dataset.field] = target.type === "checkbox" ? target.checked : target.value;
+      } else {
+        screen[target.name] = Number(target.value);
+      }
+      dirty = true;
+      updateSaveState();
+      if (row) {
+        const badge = row.querySelector(".screen-entry-state");
+        const [label, status] = state(screen.entries.find(item => item.id === row.dataset.id));
+        badge.textContent = label; badge.dataset.state = status;
+      }
+    });
+    form.addEventListener("click", event => {
+      const add = event.target.closest("[data-add]");
+      const remove = event.target.closest("[data-remove]");
+      if (add) {
+        const id = crypto.randomUUID();
+        screen.entries.unshift({ id, kind: add.dataset.add, title: "", date: today, until: today, location: "", time: "", details: "", visible: false });
+        dirty = true;
+        render();
+        root.querySelector(`[data-id="${id}"] input`)?.focus();
+      } else if (remove) {
+        const id = remove.closest("[data-id]").dataset.id;
+        screen.entries = screen.entries.filter(entry => entry.id !== id);
+        dirty = true;
+        render();
+      }
+    });
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      task(async () => {
+        screen = await api("/infoscreen", screen);
+        dirty = false;
+        savedAt = new Intl.DateTimeFormat("de-AT", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" }).format(new Date());
+        render();
+        if (typeof BroadcastChannel === "function") {
+          const channel = new BroadcastChannel("ffr-infoscreen");
+          channel.postMessage({ type: "calendar-saved", revision: screen.revision });
+          channel.close();
+        }
+        toast("Gespeichert. Der Infoscreen übernimmt deine Änderungen automatisch innerhalb von zehn Sekunden.");
+      });
+    });
+  }
+
+  render();
 }
 function login() {
   root.innerHTML = `<form class="login"><div class="brand"><img src="/img/logo.jpg" alt=""><div><strong>FF Rastenfeld</strong><small>WEBSITE-REDAKTION</small></div></div><h1>Willkommen zurück.</h1><p class="help">Beiträge erstellen, gemeinsam verbessern und veröffentlichen.</p><label>Benutzername<input name="username" autocomplete="username" required></label><label>Passwort<input name="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Anmelden →</button></form>`;
@@ -448,6 +581,7 @@ function preferences() {
   });
 }
 const activityLabels = {'batch.published':'Beiträge gemeinsam veröffentlicht','login':'Angemeldet','logout':'Abgemeldet','draft.created':'Entwurf erstellt','draft.updated':'Entwurf gespeichert','ai.generated':'KI-Text erstellt / überarbeitet','settings.updated':'Einstellungen geändert','publish.started':'Veröffentlichung gestartet','post.published':'Auf GitHub veröffentlicht','publish.retried':'Veröffentlichung erneut bestätigt','action.failed':'Aktion fehlgeschlagen'};
+activityLabels["infoscreen.updated"] = "Infoscreen gespeichert";
 async function activityPage() {
   const events = await api('/activity');
   draft=null; dirty=false;

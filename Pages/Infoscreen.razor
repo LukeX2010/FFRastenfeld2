@@ -1,0 +1,403 @@
+@page "/infoscreen"
+@layout Layouts.InfoscreenLayout
+@inject DataService Data
+@inject HttpClient Http
+@inject InfoscreenClient InfoscreenApi
+@implements IAsyncDisposable
+
+<PageTitle>Infoscreen | FF Rastenfeld</PageTitle>
+<HeadContent><link rel="stylesheet" href="/css/infoscreen.css" /></HeadContent>
+
+<main class="infoscreen">
+    <header class="screen-header">
+        <a class="screen-brand" href="/">
+            <svg class="screen-crests" viewBox="14 6 258 138" aria-hidden="true" focusable="false">
+                <defs><clipPath id="crest-outlines">
+                    <path d="M16 9H123V90C123 119 100 140 70 142C40 139 16 116 16 90Z"/>
+                    <path d="M167 9H264Q270 9 270 16V83C270 115 250 138 217 142C187 140 161 114 161 84V16Q161 9 167 9Z"/>
+                </clipPath></defs>
+                <image href="/img/logo_rastenfeld.jpg" width="283" height="148" clip-path="url(#crest-outlines)" />
+            </svg>
+            <div><h1>FF Rastenfeld</h1><span>Feuerwehrhaus · Infoscreen</span></div>
+        </a>
+        <div class="screen-time">
+            <time datetime="@now.ToString("HH:mm")">@now.ToString("HH:mm")</time>
+            <span>@now.ToString("dddd, d. MMMM yyyy", Austrian)</span>
+        </div>
+        <div class="screen-weather">
+            @if (weather is not null && DateTimeOffset.UtcNow - weatherUpdated < TimeSpan.FromMinutes(30))
+            {
+                var condition = WeatherCondition(weather);
+                <ScreenIcon Name="@condition.Icon" />
+                <div><strong>@Math.Round(weather.Temperature)°</strong><span>@condition.Label · Rastenfeld</span></div>
+            }
+            else
+            {
+                <ScreenIcon Name="cloud" /><div><strong>–°</strong><span>Wetter Rastenfeld</span></div>
+            }
+        </div>
+    </header>
+
+    <div class="screen-columns">
+        <section class="screen-incidents" aria-labelledby="latest-heading">
+            <div class="screen-heading"><h2 id="latest-heading"><ScreenIcon Name="siren" />Letzter Einsatz</h2><span>FF Rastenfeld</span></div>
+            @if (incidents.FirstOrDefault() is { } latest)
+            {
+                var alarm = Alarm(latest.EinsatzTyp);
+                <article class="screen-hero">
+                    <div class="screen-hero-photo" data-count="@VisiblePhotos.Length">
+                        @if (VisiblePhotos.Length > 0)
+                        {
+                            @foreach (var photo in VisiblePhotos)
+                            {
+                                <div class="screen-photo" @key="photo.Src">
+                                    <ResponsiveImage Src="@photo.Src" Alt="@photo.Alt" Eager="true" Priority="true" @onerror="@(() => failedImages.Add(photo.Src))" />
+                                </div>
+                            }
+                            @if (photos.Length > 3)
+                            {
+                                <button type="button" class="screen-photo-next" @onclick="AdvancePhotos" aria-label="Weitere Einsatzbilder anzeigen">Bilder @(photoIndex + 1)–@(Math.Min(photoIndex + 3, photos.Length)) / @photos.Length <ScreenIcon Name="arrow" /></button>
+                            }
+                        }
+                        else
+                        {
+                            <span><ScreenIcon Name="camera" />Kein Einsatzfoto</span>
+                        }
+                    </div>
+                    <div class="screen-hero-content">
+                        <div class="screen-alarm"><b class="alarm-code" data-kind="@alarm.Kind">@alarm.Code</b>
+                            @if (alarm.Kind is "B" or "T") { <ScreenIcon Name="@(alarm.Kind == "B" ? "flame" : "tool")" /> }
+                            <span>@alarm.Category</span></div>
+                        <h3><a href="@($"/einsaetze/{latest.Slug}")">@latest.Titel</a></h3>
+                        <div class="screen-facts">
+                            <span><ScreenIcon Name="calendar" />@latest.Datum.ToString("dd.MM.yyyy")</span>
+                            @if (latest.EinsatzZeit is { Length: > 0 } time) { <span><ScreenIcon Name="clock" />@time Uhr</span> }
+                            @if (latest.EinsatzOrt is { Length: > 0 } place) { <span><ScreenIcon Name="pin" />@place</span> }
+                            @if (latest.EinsatzKraefte is int crew) { <span><ScreenIcon Name="crew" />@crew Kräfte</span> }
+                        </div>
+                    </div>
+                </article>
+                @if (incidents.Count > 1)
+                {
+                    <section class="screen-history" aria-label="Frühere Einsätze">
+                        <div class="screen-heading"><h3><ScreenIcon Name="archive" />Frühere Einsätze</h3><a href="/einsaetze">Zur Chronik <ScreenIcon Name="arrow" /></a></div>
+                        @foreach (var post in incidents.Skip(1).Take(board.ArchiveCount))
+                        {
+                            var previous = Alarm(post.EinsatzTyp);
+                            <a class="screen-history-row" href="@($"/einsaetze/{post.Slug}")" @key="post.Id">
+                                <b class="alarm-code" data-kind="@previous.Kind">@previous.Code</b>
+                                <span class="history-category">@previous.Category</span>
+                                <span class="history-detail"><strong>@post.GetLinkTitle()</strong>
+                                    @if (post.EinsatzOrt is { Length: > 0 } location) { <small>@location</small> }
+                                </span>
+                                <time datetime="@post.Datum.ToString("yyyy-MM-dd")">@post.Datum.ToString("dd.MM.yy")</time>
+                            </a>
+                        }
+                    </section>
+                }
+            }
+            else { <p class="screen-empty">Derzeit sind keine Einsatzberichte verfügbar.</p> }
+        </section>
+
+        <div class="screen-side">
+            <section class="screen-calendar" aria-labelledby="calendar-heading">
+                <div class="screen-heading"><h2 id="calendar-heading"><ScreenIcon Name="calendar" />Nächste Termine</h2></div>
+                <div class="screen-calendar-list">
+                    @if (upcoming.Length == 0)
+                    {
+                        <p class="screen-empty">@(boardAvailable ? "Aktuell sind keine Termine eingetragen." : boardFailed ? "Termine derzeit nicht verfügbar." : "Termine werden geladen …")</p>
+                    }
+                    @foreach (var item in upcoming.Take(4))
+                    {
+                        <article class="screen-event" @key="item.Id">
+                            <time class="screen-event-date" datetime="@item.Date.ToString("yyyy-MM-dd")"><strong>@item.Date.ToString("dd")</strong><span>@item.Date.ToString("MMM", Austrian)</span></time>
+                            <div><h3>@item.Title</h3><p>@EventMeta(item)</p>
+                                @if (!string.IsNullOrWhiteSpace(item.Details)) { <p class="event-details">@item.Details</p> }
+                            </div>
+                        </article>
+                    }
+                </div>
+            </section>
+
+            <section class="screen-region" aria-labelledby="region-heading">
+                <div class="screen-heading"><h2 id="region-heading"><ScreenIcon Name="map" />WASTL-Einsatzlage</h2>
+                    <a href="@WastlMap" target="_blank" rel="noopener noreferrer">WASTL · FF Krems <ScreenIcon Name="external" /></a>
+                </div>
+                <iframe class="screen-map-frame" src="/infoscreen-map.html" title="WASTL Live-Einsatzkarte Niederösterreich" referrerpolicy="no-referrer"></iframe>
+            </section>
+        </div>
+    </div>
+
+    <section class="screen-bulletin" aria-labelledby="bulletin-heading">
+        <div class="bulletin-label"><ScreenIcon Name="radio" /><div><h2 id="bulletin-heading">Einsatzrückblick</h2><span>Letzte 24 Stunden · Umgebung zuerst</span></div></div>
+        @if (regionalItems.ElementAtOrDefault(regionIndex) is { } report)
+        {
+            var regionalAlarm = Alarm(report.Code);
+            <div class="bulletin-story" @key="report.Id">
+                <b class="alarm-code" data-kind="@regionalAlarm.Kind">@report.Code</b>
+                <div><div class="bulletin-meta"><strong>@regionalAlarm.Category</strong><span>@(report.Date == DateOnly.FromDateTime(now) ? "Heute" : report.Date.ToString("dd.MM.")) · @report.Time Uhr</span>@if (report.Priority) { <span>Raum Rastenfeld</span> }</div>
+                    <p><strong>@report.Place</strong><span> · @report.Title</span></p>
+                    @if (!string.IsNullOrWhiteSpace(report.Centre) && report.Centre != "Alarmzentrale") { <small>Alarmierung durch @report.Centre</small> }
+                </div>
+            </div>
+            @if (regionalItems.Length > 1) { <button class="bulletin-next" type="button" aria-label="Nächste Einsatzmeldung" @onclick="AdvanceRegion">@(regionIndex + 1) / @regionalItems.Length <ScreenIcon Name="arrow" /></button> }
+        }
+        else
+        {
+            <p class="bulletin-empty">@(regionFailed ? "WASTL-Verbindung unterbrochen · erneuter Abruf läuft automatisch." : regionDay is null ? "Einsatzmeldungen werden geladen …" : "In den letzten 24 Stunden sind keine Einsatzmeldungen verfügbar.")</p>
+        }
+        <a class="bulletin-source" href="@WastlHistory" target="_blank" rel="noopener noreferrer">@(regionFailed && regionalItems.Length > 0 ? "Letzter Abruf · WASTL" : "WASTL") <ScreenIcon Name="external" /></a>
+    </section>
+    <footer class="screen-bottom">
+        @if (notices.Length > 0)
+        {
+            var notice = notices[noticeIndex];
+            <ScreenIcon Name="notice" /><span class="notice-label">Hinweis</span>
+            <p class="screen-ticker" @key="notice.Id"><strong>@notice.Title</strong>@(string.IsNullOrWhiteSpace(notice.Details) ? "" : $" · {notice.Details}")</p>
+            @if (notices.Length > 1) { <button type="button" class="screen-next" @onclick="AdvanceNotice" aria-label="Nächster Hinweis">@(noticeIndex + 1) / @notices.Length <ScreenIcon Name="arrow" /></button> }
+        }
+        <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" class="screen-weather-credit">Wetterdaten · Open-Meteo</a>
+    </footer>
+</main>
+
+@code {
+    private const string WastlHistory = "https://www.feuerwehr-krems.at/CodePages/Wastl/WastlMain/Land_EinsatzHistorie.asp";
+    private const string WastlMap = "https://infoscreen.florian10.info/ows/wastlmobileweb/";
+    private static readonly System.Globalization.CultureInfo Austrian = new("de-AT");
+    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
+    private readonly CancellationTokenSource stopped = new();
+    private List<Post> incidents = [];
+    private ScreenContent board = new();
+    private ScreenEntry[] upcoming = [];
+    private ScreenEntry[] notices = [];
+    private int noticeIndex;
+    private RegionalItem[] regionalItems = [];
+    private DateOnly? regionDay;
+    private bool regionFailed;
+    private int regionIndex;
+    private DateTimeOffset nextRegion;
+    private DateTimeOffset nextNotice;
+    private DateTimeOffset weatherUpdated;
+    private DateTime now = ViennaNow();
+    private Weather? weather;
+    private bool boardAvailable;
+    private bool boardFailed;
+    private sealed record ScreenPhoto(string Src, string Alt);
+    private ScreenPhoto[] photos = [];
+    private readonly HashSet<string> failedImages = [];
+    private int photoIndex;
+    private DateTimeOffset nextPhotos;
+    private ScreenPhoto[] VisiblePhotos => photos.Skip(photoIndex).Take(3).Where(photo => !failedImages.Contains(photo.Src)).ToArray();
+
+    protected override async Task OnInitializedAsync()
+    {
+        incidents = Data.GetEinsaetze();
+        UpdatePhotos();
+        _ = RepeatAsync(TimeSpan.FromSeconds(1), Tick);
+        _ = RepeatAsync(TimeSpan.FromSeconds(10), RefreshBoard);
+        _ = RepeatAsync(TimeSpan.FromMinutes(2), RefreshRegion);
+        _ = RepeatAsync(TimeSpan.FromMinutes(5), RefreshIncidents);
+        _ = RepeatAsync(TimeSpan.FromMinutes(15), RefreshWeather);
+        await Task.WhenAll(RefreshBoard(), RefreshWeather(), RefreshRegion());
+    }
+
+    private static DateTime ViennaNow() => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Vienna);
+
+    private async Task RepeatAsync(TimeSpan interval, Func<Task> action)
+    {
+        var cancellation = stopped.Token;
+        using var timer = new PeriodicTimer(interval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellation))
+                await InvokeAsync(action);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+    }
+
+    private Task Tick()
+    {
+        var current = ViennaNow();
+        var changed = current.Hour != now.Hour || current.Minute != now.Minute || current.Date != now.Date;
+        if (current.Date != now.Date)
+        {
+            UpdateEntries(DateOnly.FromDateTime(current));
+        }
+        now = current;
+        if (photos.Length > 3 && DateTimeOffset.UtcNow >= nextPhotos)
+        {
+            AdvancePhotos();
+            changed = true;
+        }
+        if (notices.Length > 1 && DateTimeOffset.UtcNow >= nextNotice)
+        {
+            AdvanceNotice();
+            changed = true;
+        }
+        if (regionalItems.Length > 1 && DateTimeOffset.UtcNow >= nextRegion)
+        {
+            AdvanceRegion();
+            changed = true;
+        }
+        if (changed) StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task RefreshBoard()
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stopped.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            var next = await InfoscreenApi.GetAsync<ScreenContent>("/api/infoscreen", timeout.Token) ?? new();
+            var intervalChanged = next.RotationSeconds != board.RotationSeconds;
+            board = next;
+            boardAvailable = true;
+            boardFailed = false;
+            UpdateEntries(DateOnly.FromDateTime(now));
+            if (intervalChanged) ScheduleNotice();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            boardFailed = true;
+        }
+        if (!stopped.IsCancellationRequested) StateHasChanged();
+    }
+
+    private async Task RefreshIncidents()
+    {
+        await Data.RefreshPostsAsync();
+        if (stopped.IsCancellationRequested) return;
+        incidents = Data.GetEinsaetze();
+        UpdatePhotos();
+        StateHasChanged();
+    }
+
+    private async Task RefreshRegion()
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stopped.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(12));
+            var feed = await InfoscreenApi.GetAsync<RegionalFeed>("/api/infoscreen/region", timeout.Token);
+            if (feed is null) throw new System.Text.Json.JsonException("Leerer WASTL-Rückblick");
+            var active = regionalItems.ElementAtOrDefault(regionIndex)?.Id;
+            regionalItems = feed.Items;
+            regionDay = feed.Date;
+            regionFailed = false;
+            var index = Array.FindIndex(regionalItems, entry => entry.Id == active);
+            regionIndex = Math.Max(0, index);
+            if (index < 0) ScheduleRegion();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            regionFailed = true;
+        }
+        if (!stopped.IsCancellationRequested) StateHasChanged();
+    }
+
+    private void ScheduleRegion() => nextRegion = DateTimeOffset.UtcNow.AddSeconds(
+        regionalItems.ElementAtOrDefault(regionIndex)?.Priority == true ? 18 : 12);
+
+    private void AdvanceRegion()
+    {
+        regionIndex = (regionIndex + 1) % regionalItems.Length;
+        ScheduleRegion();
+    }
+
+    private async Task RefreshWeather()
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stopped.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            weather = await InfoscreenApi.GetAsync<Weather>("/api/infoscreen/weather", timeout.Token);
+            weatherUpdated = DateTimeOffset.UtcNow;
+            if (!stopped.IsCancellationRequested) StateHasChanged();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or OperationCanceledException) { }
+    }
+
+    private void UpdateEntries(DateOnly today)
+    {
+        upcoming = board.Entries.Where(item => item.Kind == "event" && item.Date >= today)
+            .OrderBy(item => item.Date).ThenBy(item => item.Time).ToArray();
+        var active = notices.ElementAtOrDefault(noticeIndex)?.Id;
+        notices = board.Entries.Where(item => item.Kind == "notice" && item.Date <= today && item.Until >= today).ToArray();
+        var index = Array.FindIndex(notices, item => item.Id == active);
+        noticeIndex = Math.Max(0, index);
+        if (index < 0) ScheduleNotice();
+    }
+
+    private void ScheduleNotice() => nextNotice = DateTimeOffset.UtcNow.AddSeconds(board.RotationSeconds);
+
+    private void AdvanceNotice()
+    {
+        if (notices.Length < 2) return;
+        noticeIndex = (noticeIndex + 1) % notices.Length;
+        ScheduleNotice();
+    }
+
+    private void UpdatePhotos()
+    {
+        var latest = incidents.FirstOrDefault();
+        var next = latest is null ? [] : latest.Bilder.Where(image => !string.IsNullOrWhiteSpace(image.Pfad))
+            .Select(image => new ScreenPhoto(Data.GetImageSrc(image.Pfad), string.IsNullOrWhiteSpace(image.Beschreibung) ? $"Foto zum Bericht „{latest.Titel}“" : image.Beschreibung))
+            .DistinctBy(image => image.Src).ToArray();
+        if (next.Length == 0 && latest is not null && !Data.GetMainImageSrc(latest).EndsWith("/keinbild.jpeg", StringComparison.OrdinalIgnoreCase))
+            next = [new(Data.GetMainImageSrc(latest), Data.GetMainImageAlt(latest))];
+        if (photos.SequenceEqual(next)) return;
+        photos = next;
+        failedImages.Clear();
+        photoIndex = 0;
+        nextPhotos = DateTimeOffset.UtcNow.AddSeconds(12);
+    }
+
+    private void AdvancePhotos()
+    {
+        if (photos.Length <= 3) return;
+        photoIndex = photoIndex + 3 < photos.Length ? photoIndex + 3 : 0;
+        nextPhotos = DateTimeOffset.UtcNow.AddSeconds(12);
+    }
+
+    private static (string Code, string Category, string Kind) Alarm(string? type)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(type ?? "", @"^\s*([A-Z]+\d+)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!match.Success) return ("–", string.IsNullOrWhiteSpace(type) ? "Einsatz" : type.Trim(), "");
+        var code = match.Groups[1].Value.ToUpperInvariant();
+        var category = code[0] switch { 'B' => "Brand", 'T' => "Technische Hilfe", 'G' or 'S' => "Schadstoff", 'W' => "Unwetter", _ => "Einsatz" };
+        return (code, category, code[..1]);
+    }
+
+    private static string EventMeta(ScreenEntry item) =>
+        string.Join(" · ", new[] { item.Time is { Length: > 0 } ? $"{item.Time} Uhr" : "", item.Location }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
+
+    private static (string Icon, string Label) WeatherCondition(Weather value) => value.Code switch
+    {
+        0 => value.IsDay ? ("sun", "Sonnig") : ("moon", "Klar"),
+        1 or 2 => ("cloud", "Leicht bewölkt"),
+        3 => ("cloud", "Bedeckt"),
+        45 or 48 => ("fog", "Nebel"),
+        >= 71 and <= 77 or 85 or 86 => ("snow", "Schnee"),
+        >= 95 => ("storm", "Gewitter"),
+        >= 51 and <= 82 => ("rain", "Regen"),
+        _ => ("cloud", "Wetter")
+    };
+
+    public ValueTask DisposeAsync()
+    {
+        stopped.Cancel();
+        stopped.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    private sealed record ScreenContent(int ArchiveCount = 4, int RotationSeconds = 12)
+    {
+        public ScreenEntry[] Entries { get; init; } = [];
+    }
+    private sealed record ScreenEntry(string Id, string Kind, string Title, DateOnly Date, DateOnly? Until, string? Time, string? Location, string? Details);
+    private sealed record Weather(double Temperature, int Code, bool IsDay);
+    private sealed record RegionalFeed(DateOnly Date, RegionalItem[] Items);
+    private sealed record RegionalItem(string Id, string Code, string Place, string Title, string Time, string Centre, bool Priority, DateOnly Date);
+}

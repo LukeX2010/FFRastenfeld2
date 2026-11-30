@@ -1,5 +1,40 @@
 [
   {
+    "Id": 37,
+    "Slug": "lkw-bergung-auf-der-l8245-bei-rastenberg-36f51e38",
+    "Titel": "Lkw-Bergung auf der L8245 bei Rastenberg",
+    "Kategorie": "Einsätze",
+    "Datum": "2026-11-26T13:13:00",
+    "Kurztext": "Die Freiwillige Feuerwehr Rastenfeld wurde am 26. November 2026 zu einer Fahrzeugbergung auf der L8245 im Bereich Rastenberg alarmiert. Ein Sattelschlepper war unter winterlichen Bedingungen von der Fahrbahn abgekommen und hing fest. Die Bergung erfolgte in Zusammenarbeit mit der Freiwilligen Feuerwehr Peygarten.",
+    "Volltext": "Am 26. November 2026 um 13:13 Uhr wurde die Freiwillige Feuerwehr Rastenfeld zu einem technischen Einsatz auf der Landesstraße L8245 im Abschnitt zwischen Oberwaltenreith und Rastenberg gerufen. Gemäß Alarmierung handelte es sich um die Bergung eines Großfahrzeugs.\n\nVor Ort stellte sich heraus, dass ein Sattelschlepper unter den herrschenden winterlichen Verhältnissen von der Fahrbahn abgekommen war und feststeckte. Die Einsatzstelle war von Schneefall und glatten Straßen geprägt.\n\nDie Einsatzkräfte der FF Rastenfeld sicherten die Unfallstelle ab und begannen mit den Vorbereitungen zur Bergung des feststeckenden Fahrzeugs. Zur Unterstützung bei der aufwendigen Bergung wurde die Freiwillige Feuerwehr Peygarten hinzugezogen. Gemeinsam gelang es den Feuerwehren, den Sattelschlepper mittels Seilwinde und weiterer Gerätschaften wieder auf die Fahrbahn zu ziehen.\n\nNach erfolgreicher Bergung und Reinigung der Fahrbahn konnte der Einsatz beendet werden.",
+    "Bilder": [
+      {
+        "Pfad": "posts/lkw-bergung-auf-der-l8245-bei-rastenberg-36f51e38/1eeb66d55608d629.jpg",
+        "Beschreibung": null
+      },
+      {
+        "Pfad": "posts/lkw-bergung-auf-der-l8245-bei-rastenberg-36f51e38/194e454356f8c72c.jpg",
+        "Beschreibung": null
+      },
+      {
+        "Pfad": "posts/lkw-bergung-auf-der-l8245-bei-rastenberg-36f51e38/15b1f3fc650800b0.jpg",
+        "Beschreibung": null
+      },
+      {
+        "Pfad": "posts/lkw-bergung-auf-der-l8245-bei-rastenberg-36f51e38/524ce929fcc6b974.jpg",
+        "Beschreibung": null
+      }
+    ],
+    "Emoji": "",
+    "BildPlaceholder": "🚒",
+    "EinsatzOrt": "Rastenberg",
+    "EinsatzTyp": "T1",
+    "EinsatzZeit": "13:13",
+    "EinsatzKraefte": 2,
+    "AdminDraftId": "89ba27a2-aeaa-46fb-8181-0b3636f51e38",
+    "AdminPublicationHash": "3531f5c646dec1dc0fc84e26f195508da063cd67494c9ae0b1d520c7295f2784"
+  },
+  {
     "Id": 36,
     "Slug": "ausbildungsstufe-at-40-im-gasbefeuerten-container-a019ed55",
     "Titel": "Ausbildungsstufe AT-40 im Gasbefeuerten Container",

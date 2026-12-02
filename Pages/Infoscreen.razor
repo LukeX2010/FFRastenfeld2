@@ -51,12 +51,14 @@
                             @foreach (var photo in VisiblePhotos)
                             {
                                 <div class="screen-photo" @key="photo.Src">
-                                    <ResponsiveImage Src="@photo.Src" Alt="@photo.Alt" Eager="true" Priority="true" @onerror="@(() => failedImages.Add(photo.Src))" />
+                                    <ResponsiveImage Src="@photo.Src" Alt="@photo.Alt" Eager="true" Priority="true" @onerror="@(() => PhotoFailed(photo.Src))" />
                                 </div>
                             }
-                            @if (photos.Length > 3)
+                            @if (AvailablePhotos.Length > 3)
                             {
-                                <button type="button" class="screen-photo-next" @onclick="AdvancePhotos" aria-label="Weitere Einsatzbilder anzeigen">Bilder @(photoIndex + 1)–@(Math.Min(photoIndex + 3, photos.Length)) / @photos.Length <ScreenIcon Name="arrow" /></button>
+                                var nextPhoto = AvailablePhotos[(photoIndex + 3) % AvailablePhotos.Length];
+                                <img class="screen-photo-preload" src="@nextPhoto.Src" alt="" aria-hidden="true" loading="eager" @onerror="@(() => PhotoFailed(nextPhoto.Src))" />
+                                <button type="button" class="screen-photo-next" @onclick="AdvancePhotos" aria-label="Weitere Einsatzbilder anzeigen">Bilder @VisiblePhotoNumbers / @AvailablePhotos.Length <ScreenIcon Name="arrow" /></button>
                             }
                         }
                         else
@@ -135,9 +137,9 @@
             var regionalAlarm = Alarm(report.Code);
             <div class="bulletin-story" @key="report.Id">
                 <b class="alarm-code" data-kind="@regionalAlarm.Kind">@report.Code</b>
-                <div><div class="bulletin-meta"><strong>@regionalAlarm.Category</strong><span>@(report.Date == DateOnly.FromDateTime(now) ? "Heute" : report.Date.ToString("dd.MM.")) · @report.Time Uhr</span>@if (report.Priority) { <span>Raum Rastenfeld</span> }</div>
-                    <p><strong>@report.Place</strong><span> · @report.Title</span></p>
-                    @if (!string.IsNullOrWhiteSpace(report.Centre) && report.Centre != "Alarmzentrale") { <small>Alarmierung durch @report.Centre</small> }
+                <div class="bulletin-copy"><div class="bulletin-meta"><strong>@regionalAlarm.Category</strong><span>@(report.Date == DateOnly.FromDateTime(now) ? "Heute" : report.Date.ToString("dd.MM.")) · @report.Time Uhr</span><span>@(report.Priority ? "Raum Rastenfeld" : "")</span></div>
+                    <p title="@($"{report.Place} · {report.Title}")"><strong>@report.Place</strong><span> · @report.Title</span></p>
+                    <small class="bulletin-centre">@(!string.IsNullOrWhiteSpace(report.Centre) && report.Centre != "Alarmzentrale" ? $"Alarmierung durch {report.Centre}" : "")</small>
                 </div>
             </div>
             @if (regionalItems.Length > 1) { <button class="bulletin-next" type="button" aria-label="Nächste Einsatzmeldung" @onclick="AdvanceRegion">@(regionIndex + 1) / @regionalItems.Length <ScreenIcon Name="arrow" /></button> }
@@ -187,7 +189,24 @@
     private readonly HashSet<string> failedImages = [];
     private int photoIndex;
     private DateTimeOffset nextPhotos;
-    private ScreenPhoto[] VisiblePhotos => photos.Skip(photoIndex).Take(3).Where(photo => !failedImages.Contains(photo.Src)).ToArray();
+    private ScreenPhoto[] AvailablePhotos => photos.Where(photo => !failedImages.Contains(photo.Src)).ToArray();
+    private ScreenPhoto[] VisiblePhotos
+    {
+        get
+        {
+            var available = AvailablePhotos;
+            return Enumerable.Range(0, Math.Min(3, available.Length))
+                .Select(offset => available[(photoIndex + offset) % available.Length]).ToArray();
+        }
+    }
+    private string VisiblePhotoNumbers => string.Join(" · ", Enumerable.Range(0, Math.Min(3, AvailablePhotos.Length))
+        .Select(offset => (photoIndex + offset) % AvailablePhotos.Length + 1));
+
+    private void PhotoFailed(string src)
+    {
+        failedImages.Add(src);
+        photoIndex %= Math.Max(1, AvailablePhotos.Length);
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -224,7 +243,7 @@
             UpdateEntries(DateOnly.FromDateTime(current));
         }
         now = current;
-        if (photos.Length > 3 && DateTimeOffset.UtcNow >= nextPhotos)
+        if (AvailablePhotos.Length > 3 && DateTimeOffset.UtcNow >= nextPhotos)
         {
             AdvancePhotos();
             changed = true;
@@ -355,8 +374,8 @@
 
     private void AdvancePhotos()
     {
-        if (photos.Length <= 3) return;
-        photoIndex = photoIndex + 3 < photos.Length ? photoIndex + 3 : 0;
+        if (AvailablePhotos.Length <= 3) return;
+        photoIndex = (photoIndex + 1) % AvailablePhotos.Length;
         nextPhotos = DateTimeOffset.UtcNow.AddSeconds(12);
     }
 

@@ -32,7 +32,7 @@ Termine und Hinweise werden unter `/admin` → **Infoscreen** im privaten Entwü
 
 Die V2 lädt WASTL-Karte und Einsatzrückblick jede Minute. Die klassische Ansicht lädt den Rückblick alle zwei Minuten. Beide zeigen bis zu zwölf Meldungen der letzten 24 Stunden, Orte im Raum Rastenfeld zuerst, danach weitere NÖ-Meldungen. Übungen sind ausgenommen. Bei Verbindungsproblemen bleiben bereits geladene Meldungen sichtbar und der Abruf wird automatisch wiederholt. Die Karte kennzeichnet einen älteren Stand bzw. zeigt bei nicht erreichbarer Quelle eine Übersichtskarte. WASTL liefert Informationen, keine Alarmierung.
 
-Die Bilder des letzten Einsatzes werden vollständig eingepasst. Ein bis drei Bilder stehen nebeneinander; weitere Bilder wechseln in Gruppen nach zwölf Sekunden.
+Die klassische Ansicht passt die Bilder des letzten Einsatzes vollständig ein. Bei mehr als drei Bildern rückt das Karussell alle zwölf Sekunden um ein Foto weiter, zirkulär und stets mit drei sichtbaren Bildern. Nicht erreichbare Fotos werden übersprungen. Die Meldungsleiste reserviert für die Alarmierungsstelle eine feste Zeile und ändert beim Meldungswechsel ihre Höhe nicht.
 
 ## Online auf Netlify
 

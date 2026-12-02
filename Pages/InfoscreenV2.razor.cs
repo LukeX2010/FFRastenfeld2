@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using FFRastenfeld.Models;
@@ -16,13 +15,39 @@ public partial class InfoscreenV2
     [Inject] private IJSRuntime Js { get; set; } = default!;
 
     private const string WastlHistory = "https://www.feuerwehr-krems.at/CodePages/Wastl/WastlMain/Land_EinsatzHistorie.asp";
-    private const int EventPageSize = 3;
     private const int RegionalPageSize = 3;
     private static readonly CultureInfo Austrian = new("de-AT");
     private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
     private readonly CancellationTokenSource stopped = new();
     private readonly HashSet<string> failedPhotos = [];
     private List<Post> incidents = [];
+    private int? selectedIncidentId;
+    private bool archiveExpanded;
+    private Post? DisplayedIncident => incidents.FirstOrDefault(post => post.Id == selectedIncidentId) ?? incidents.FirstOrDefault();
+    private bool ShowingLatest => DisplayedIncident?.Id == incidents.FirstOrDefault()?.Id;
+
+    private void ToggleArchive() => archiveExpanded = !archiveExpanded;
+
+    private void SelectIncident(Post post)
+    {
+        selectedIncidentId = post.Id == incidents[0].Id ? null : post.Id;
+        archiveExpanded = false;
+        focusIncident = true;
+        revealArchiveSelection = true;
+        UpdatePhotos();
+    }
+
+    private void StepIncident(int direction)
+    {
+        var current = DisplayedIncident;
+        var index = incidents.FindIndex(post => post.Id == current?.Id) + direction;
+        if (index < 0 || index >= incidents.Count) return;
+
+        selectedIncidentId = index == 0 ? null : incidents[index].Id;
+        revealArchiveSelection = true;
+        UpdatePhotos();
+    }
+
     private ScreenContent board = new();
     private ScreenEntry[] upcoming = [], notices = [];
     private RegionalItem[] regional = [];
@@ -30,21 +55,20 @@ public partial class InfoscreenV2
     private Weather? weather;
     private MapFeed? map;
     private DateTime now = ViennaNow();
-    private DateTimeOffset weatherUpdated, nextPhoto, nextPage, nextNotice;
-    private int photoIndex, eventPage, regionPage, noticeIndex;
+    private DateTimeOffset weatherUpdated, nextPhoto, nextNotice, nextRegion;
+    private int photoIndex, noticeIndex, regionPage;
     private bool boardLoaded, boardFailed, weatherFailed, mapFailed, regionFailed, regionLoaded;
-    private bool paused, refreshing, showHelp, online = true, focusDialog;
+    private bool paused, refreshing, showHelp, online = true, focusDialog, focusIncident, revealArchiveSelection;
     private ScreenEntry? selectedEvent;
-    private ElementReference screen, dialog;
+    private ElementReference screen, dialog, incidentHeading;
     private IJSObjectReference? module, browser;
     private DotNetObjectReference<InfoscreenV2>? callback;
     private Task? clockLoop, refreshLoop, boardLoop, boardRequest;
     private bool WeatherFresh => weather is not null && DateTimeOffset.UtcNow - weatherUpdated < TimeSpan.FromMinutes(30);
     private bool MapFresh => map is not null && DateTimeOffset.UtcNow - map.UpdatedAt < TimeSpan.FromMinutes(5);
-    private int EventPages => Math.Max(1, (upcoming.Length + EventPageSize - 1) / EventPageSize);
     private int RegionPages => Math.Max(1, (regional.Length + RegionalPageSize - 1) / RegionalPageSize);
-    private IEnumerable<ScreenEntry> VisibleEvents => upcoming.Skip(eventPage * EventPageSize).Take(EventPageSize);
-    private IEnumerable<RegionalItem> VisibleRegional => regional.Skip(regionPage * RegionalPageSize).Take(RegionalPageSize);
+    private IEnumerable<RegionalItem> VisibleRegional => Enumerable.Range(0, Math.Min(RegionalPageSize, regional.Length))
+        .Select(offset => regional[(regionPage * RegionalPageSize + offset) % regional.Length]);
     private static DateTime ViennaNow() => ViennaTime(DateTimeOffset.UtcNow);
     private static DateTime ViennaTime(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, Vienna).DateTime;
 
@@ -72,6 +96,16 @@ public partial class InfoscreenV2
             focusDialog = false;
             await browser.InvokeVoidAsync("focusDialog", dialog);
         }
+        if (focusIncident && browser is not null)
+        {
+            focusIncident = false;
+            await browser.InvokeVoidAsync("showIncident", incidentHeading);
+        }
+        if (revealArchiveSelection && browser is not null)
+        {
+            revealArchiveSelection = false;
+            await browser.InvokeVoidAsync("revealArchiveSelection");
+        }
     }
 
     private async Task RunClock()
@@ -92,7 +126,7 @@ public partial class InfoscreenV2
                     {
                         var utc = DateTimeOffset.UtcNow;
                         if (utc >= nextPhoto) NextPhoto();
-                        if (utc >= nextPage) { NextEvents(); NextRegion(); }
+                        if (utc >= nextRegion && RegionPages > 1) NextRegion();
                         if (utc >= nextNotice)
                         {
                             noticeIndex = (noticeIndex + 1) % Math.Max(1, notices.Length);
@@ -177,7 +211,7 @@ public partial class InfoscreenV2
 
     private Task RefreshBoard() => boardRequest is { IsCompleted: false } ? boardRequest : boardRequest = Load<ScreenContent>("/api/infoscreen", value =>
     {
-        board = value with { ArchiveCount = Math.Clamp(value.ArchiveCount, 3, 4), RotationSeconds = Math.Clamp(value.RotationSeconds, 8, 60) };
+        board = value with { RotationSeconds = Math.Clamp(value.RotationSeconds, 8, 60) };
         boardLoaded = true;
         boardFailed = false;
         UpdateEntries();
@@ -200,6 +234,7 @@ public partial class InfoscreenV2
     {
         regional = (value.Items ?? []).Where(item => RegionalAge(item) is var age && age >= TimeSpan.Zero && age < TimeSpan.FromHours(24)).ToArray();
         regionPage %= RegionPages;
+        if (!regionLoaded) nextRegion = DateTimeOffset.UtcNow.AddSeconds(board.RotationSeconds);
         regionLoaded = true;
         regionFailed = false;
     }, () => regionFailed = true);
@@ -209,6 +244,7 @@ public partial class InfoscreenV2
         await Data.RefreshPostsAsync();
         if (stopped.IsCancellationRequested) return;
         incidents = Data.GetEinsaetze();
+        if (selectedIncidentId is not null && !incidents.Any(post => post.Id == selectedIncidentId)) selectedIncidentId = null;
         failedPhotos.Clear();
         UpdatePhotos();
     }
@@ -216,17 +252,15 @@ public partial class InfoscreenV2
     private void UpdateEntries()
     {
         var today = DateOnly.FromDateTime(now);
-        upcoming = (board.Entries ?? []).Where(item => item.Kind == "event" && (item.Date > today ||
-            item.Date == today && (!TimeOnly.TryParse(item.Time, out var time) || time >= TimeOnly.FromDateTime(now))))
+        upcoming = (board.Entries ?? []).Where(item => item.Kind == "event" && item.Date >= today)
             .OrderBy(item => item.Date).ThenBy(item => item.Time).ToArray();
-        eventPage %= EventPages;
         notices = (board.Entries ?? []).Where(item => item.Kind == "notice" && item.Date <= today && item.Until >= today).ToArray();
         noticeIndex %= Math.Max(1, notices.Length);
     }
 
     private void UpdatePhotos()
     {
-        var latest = incidents.FirstOrDefault();
+        var latest = DisplayedIncident;
         var next = latest is null ? [] : latest.Bilder.Where(image => !string.IsNullOrWhiteSpace(image.Pfad))
             .Select(image => new ScreenPhoto(Data.GetImageSrc(image.Pfad), image.Beschreibung ?? $"Einsatzfoto: {latest.Titel}"))
             .DistinctBy(image => image.Src).ToArray();
@@ -235,17 +269,26 @@ public partial class InfoscreenV2
         next = next.Where(photo => !failedPhotos.Contains(photo.Src)).ToArray();
         if (photos.SequenceEqual(next)) return;
         photos = next;
-        photoIndex = 0;
+        SelectPhoto(0);
     }
 
     private void PhotoFailed(string src) { failedPhotos.Add(src); UpdatePhotos(); }
     private void SelectPhoto(int index) { photoIndex = index; nextPhoto = DateTimeOffset.UtcNow.AddSeconds(12); }
     private void NextPhoto() => SelectPhoto((photoIndex + 1) % Math.Max(1, photos.Length));
     private void PreviousPhoto() => SelectPhoto((photoIndex + photos.Length - 1) % Math.Max(1, photos.Length));
-    private void NextEvents() { eventPage = (eventPage + 1) % EventPages; nextPage = DateTimeOffset.UtcNow.AddSeconds(board.RotationSeconds); }
-    private void NextRegion() { regionPage = (regionPage + 1) % RegionPages; nextPage = DateTimeOffset.UtcNow.AddSeconds(board.RotationSeconds); }
-    private void PreviousRegion() { regionPage = (regionPage + RegionPages - 1) % RegionPages; nextPage = DateTimeOffset.UtcNow.AddSeconds(board.RotationSeconds); }
-    private void ResetRotation() { nextPhoto = DateTimeOffset.UtcNow.AddSeconds(12); nextPage = nextNotice = DateTimeOffset.UtcNow.AddSeconds(board.RotationSeconds); }
+    private void ChangeRegion(int direction)
+    {
+        regionPage = (regionPage + direction + RegionPages) % RegionPages;
+        nextRegion = DateTimeOffset.UtcNow.AddSeconds(board.RotationSeconds);
+    }
+
+    private void NextRegion() => ChangeRegion(1);
+    private void PreviousRegion() => ChangeRegion(-1);
+    private void ResetRotation()
+    {
+        nextPhoto = DateTimeOffset.UtcNow.AddSeconds(12);
+        nextNotice = nextRegion = DateTimeOffset.UtcNow.AddSeconds(board.RotationSeconds);
+    }
     private void TogglePause() { paused = !paused; ResetRotation(); }
     private void OpenHelp() { showHelp = true; selectedEvent = null; focusDialog = true; }
     private void OpenEvent(ScreenEntry entry) { selectedEvent = entry; showHelp = false; focusDialog = true; }
@@ -261,10 +304,29 @@ public partial class InfoscreenV2
     [JSInvokable]
     public async Task HandleKey(string key)
     {
-        if (key == "Escape") await CloseDialog();
+        if (key == "Escape")
+        {
+            if (showHelp || selectedEvent is not null) await CloseDialog();
+            else if (archiveExpanded) ToggleArchive();
+            else if (selectedIncidentId is not null)
+            {
+                selectedIncidentId = null;
+                revealArchiveSelection = true;
+                UpdatePhotos();
+            }
+        }
         else if (!showHelp && selectedEvent is null)
         {
-            switch (key) { case "f": await ToggleFullscreen(); break; case " ": TogglePause(); break; case "ArrowLeft": PreviousPhoto(); break; case "ArrowRight": NextPhoto(); break; case "?": OpenHelp(); break; }
+            switch (key)
+            {
+                case "f": await ToggleFullscreen(); break;
+                case " ": TogglePause(); break;
+                case "ArrowLeft": PreviousPhoto(); break;
+                case "ArrowRight": NextPhoto(); break;
+                case "ArrowUp": StepIncident(-1); break;
+                case "ArrowDown": StepIncident(1); break;
+                case "?": OpenHelp(); break;
+            }
         }
         StateHasChanged();
     }
@@ -328,7 +390,7 @@ public partial class InfoscreenV2
     }
 
     private sealed record ScreenPhoto(string Src, string Alt);
-    private sealed record ScreenContent(int ArchiveCount = 4, int RotationSeconds = 12) { public ScreenEntry[] Entries { get; init; } = []; }
+    private sealed record ScreenContent(int RotationSeconds = 12) { public ScreenEntry[] Entries { get; init; } = []; }
     private sealed record ScreenEntry(string Id, string Kind, string Title, DateOnly Date, DateOnly? Until, string? Time, string? Location, string? Details);
     private sealed record Weather(double Temperature, int Code, bool IsDay);
     private sealed record MapFeed(DateTimeOffset UpdatedAt, District[] Districts);

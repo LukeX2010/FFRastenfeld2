@@ -5,7 +5,17 @@ import { join } from "node:path";
 import test from "node:test";
 import { LocalStore } from "../scripts/admin-local.mjs";
 import { loadRegionalIncidents, loadWastlMap } from "../server/wastl.mjs";
-import { createInfoscreenHandler } from "../server/infoscreen.mjs";
+import { createInfoscreenHandler, publicInfoscreen } from "../server/infoscreen.mjs";
+
+test("today's events remain visible after their scheduled time and only past dates expire", () => {
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Vienna" }).format(new Date());
+  const event = { id: "morning-event", kind: "event", title: "Heute", date: today, time: "00:01", location: "FF-Haus", details: "", visible: true };
+  const result = publicInfoscreen({ archiveCount: 4, rotationSeconds: 12, entries: [
+    event, { ...event, id: "past-event", date: "2000-01-01" },
+    { ...event, id: "future-event", date: "2099-12-01" }, { ...event, id: "hidden-event", visible: false },
+  ] });
+  assert.deepEqual(result.entries.map(item => item.id), ["morning-event", "future-event"]);
+});
 
 test("the local preview uses current website data and preserves local publications with a colliding ID", async t => {
   const directory = await mkdtemp(join(tmpdir(), "ffr-preview-"));

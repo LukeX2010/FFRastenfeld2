@@ -45,6 +45,11 @@ test("infoscreen shortcuts preserve native controls and stop after leaving the p
     env.key(" ");
     assert.deepEqual(env.calls, [["HandleKey", "f"], ["HandleKey", "ArrowRight"], ["HandleKey", " "]]);
     env.calls.length = 0;
+    assert.equal(env.key("ArrowDown").defaultPrevented, true);
+    assert.equal(env.key("ArrowUp").defaultPrevented, true);
+    assert.deepEqual(env.calls, [["HandleKey", "ArrowDown"], ["HandleKey", "ArrowUp"]]);
+    env.calls.length = 0;
+    assert.equal(env.key("ArrowDown", { matches: [".v2-calendar"] }).defaultPrevented, false);
     assert.equal(env.key(" ", { matches: ["button"] }).defaultPrevented, false);
     env.key("f", { matches: ["input"] });
     env.key("f", { ctrlKey: true });
@@ -69,6 +74,7 @@ test("dialog keyboard focus wraps in both directions and returns to its trigger"
     const controller = initialize(env.root, env.dotnet);
     controller.focusDialog(dialog);
     assert.equal(env.document.activeElement, dialog);
+    assert.equal(env.key("ArrowDown").defaultPrevented, false);
     assert.equal(env.key("Tab", { shiftKey: true }).defaultPrevented, true);
     assert.equal(env.document.activeElement, last);
     env.key("Tab");

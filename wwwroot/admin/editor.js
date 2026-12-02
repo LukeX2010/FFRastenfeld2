@@ -117,8 +117,7 @@ async function infoscreenPage() {
   function state(entry) {
     if (!entry.visible) return ["Entwurf", "draft"];
     if (entry.kind === "event") {
-      const clock = new Intl.DateTimeFormat("de-AT", { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
-      return entry.date < today || entry.date === today && entry.time && entry.time <= clock ? ["Vergangen", "past"] : ["Im Infoscreen", "live"];
+      return entry.date < today ? ["Vergangen", "past"] : entry.date === today ? ["Heute", "live"] : ["Im Infoscreen", "live"];
     }
     if (entry.until < today) return ["Abgelaufen", "past"];
     return entry.date > today ? ["Geplant", "planned"] : ["Im Infoscreen", "live"];

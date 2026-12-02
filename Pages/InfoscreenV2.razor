@@ -8,7 +8,7 @@
     <meta name="robots" content="noindex, nofollow" />
 </HeadContent>
 
-<main class="isv2" @ref="screen">
+<main class="isv2 @(archiveExpanded ? "archive-expanded" : "")" @ref="screen">
     <header class="v2-header">
         <a class="v2-brand" href="/" aria-label="FF Rastenfeld – zur Website">
             <svg class="v2-crests" viewBox="14 6 258 138" aria-hidden="true">
@@ -24,41 +24,48 @@
             <time datetime="@now.ToString("yyyy-MM-ddTHH:mm:ss")">@now.ToString("HH:mm")</time>
             <span><ScreenIcon Name="calendar" />@now.ToString("dddd, d. MMMM yyyy", Austrian)</span>
         </div>
-        <div class="v2-weather" title="Wetterdaten von Open-Meteo für Rastenfeld">
-            <ScreenIcon Name="@(WeatherFresh ? WeatherCondition(weather!).Icon : "weather-unavailable")" />
-            <div><strong>@(WeatherFresh ? $"{Math.Round(weather!.Temperature):0} °C" : "– °C")</strong>
-                <span>@(WeatherFresh ? WeatherCondition(weather!).Label : weather is null && !weatherFailed ? "Wetter wird geladen …" : "Wetter nicht verfügbar") <i>·</i> Rastenfeld</span>
+        <div class="v2-header-right">
+            <div class="v2-weather" title="Wetterdaten von Open-Meteo für Rastenfeld">
+                <ScreenIcon Name="@(WeatherFresh ? WeatherCondition(weather!).Icon : "weather-unavailable")" />
+                <div><strong>@(WeatherFresh ? $"{Math.Round(weather!.Temperature):0} °C" : "– °C")</strong>
+                    <span>@(WeatherFresh ? WeatherCondition(weather!).Label : weather is null && !weatherFailed ? "Wetter wird geladen …" : "Wetter nicht verfügbar") <i>·</i> Rastenfeld</span>
+                </div>
             </div>
+            <button type="button" class="v2-round v2-header-help" @onclick="OpenHelp" aria-label="Hilfe und Bedienung" title="Hilfe und Bedienung"><ScreenIcon Name="help" /></button>
         </div>
+        @if (notices.ElementAtOrDefault(noticeIndex) is { } notice)
+        {
+            <div class="v2-header-notice" role="status"><ScreenIcon Name="notice" /><p><strong>@notice.Title</strong>@(string.IsNullOrWhiteSpace(notice.Details) ? "" : $" · {notice.Details}")</p></div>
+        }
     </header>
 
     <div class="v2-content">
         <section class="v2-panel v2-latest" aria-labelledby="v2-latest-heading">
             <div class="v2-panel-heading v2-hero-heading">
-                <h2 id="v2-latest-heading"><ScreenIcon Name="siren" />Letzter Einsatz</h2>
+                <h2 id="v2-latest-heading"><ScreenIcon Name="siren" />@(ShowingLatest ? "Letzter Einsatz" : "Aus dem Archiv")</h2>
                 @if (photos.Length > 0)
                 {
                     <span class="v2-photo-count"><ScreenIcon Name="camera" />@(photoIndex + 1)<span>/ @photos.Length</span></span>
                 }
             </div>
-            @if (incidents.FirstOrDefault() is { } latest)
+            @if (DisplayedIncident is { } latest)
             {
                 var alarm = Alarm(latest.EinsatzTyp);
                 <article class="v2-hero">
                     @if (photos.ElementAtOrDefault(photoIndex) is { } photo)
                     {
                         <div class="v2-hero-image" @key="photo.Src">
-                            <ResponsiveImage Src="@photo.Src" Alt="@photo.Alt" Eager="true" Priority="true" @onerror="@(() => PhotoFailed(photo.Src))" />
+                            <ResponsiveImage Src="@photo.Src" Alt="@photo.Alt" Eager="true" Priority="true" data-v2-hero-photo @onerror="@(() => PhotoFailed(photo.Src))" />
                         </div>
+                        <img class="v2-hero-backdrop" src="@photo.Src" alt="" aria-hidden="true" />
                     }
                     else
                     {
                         <div class="v2-hero-placeholder"><ScreenIcon Name="siren" /><span>FF Rastenfeld · Einsatzbericht</span></div>
                     }
-                    <div class="v2-hero-shade"></div>
                     <div class="v2-hero-copy">
                         <div class="v2-alarm-line"><b class="v2-code" data-kind="@alarm.Kind">@alarm.Code</b><ScreenIcon Name="@alarm.Icon" /><span>@alarm.Category</span></div>
-                        <h3><a href="@($"/einsaetze/{latest.Slug}")">@latest.Titel</a></h3>
+                        <h3 title="@latest.Titel" tabindex="-1" @ref="incidentHeading"><a href="@($"/einsaetze/{latest.Slug}")">@latest.Titel</a></h3>
                         <div class="v2-facts">
                             <span><ScreenIcon Name="calendar" />@latest.Datum.ToString("dd.MM.yyyy")</span>
                             @if (!string.IsNullOrWhiteSpace(latest.EinsatzZeit)) { <span><ScreenIcon Name="clock" />@ClockLabel(latest.EinsatzZeit)</span> }
@@ -89,40 +96,50 @@
         </section>
 
         <div class="v2-middle">
-            <section class="v2-panel v2-calendar" aria-labelledby="v2-calendar-heading">
-                <div class="v2-panel-heading"><h2 id="v2-calendar-heading"><ScreenIcon Name="calendar" />Nächste Termine</h2><span class="v2-section-count">@upcoming.Length</span></div>
-                <div class="v2-events">
-                    @foreach (var entry in VisibleEvents)
-                    {
-                        <button type="button" class="v2-event" @key="entry.Id" @onclick="@(() => OpenEvent(entry))" aria-label="@($"{entry.Title}, {entry.Date:dd.MM.yyyy}, Details anzeigen")">
-                            <time datetime="@entry.Date.ToString("yyyy-MM-dd")"><strong>@entry.Date.ToString("dd")</strong><span>@entry.Date.ToString("MMM", Austrian).TrimEnd('.')</span></time>
-                            <span class="v2-event-copy"><strong>@entry.Title</strong><small>@EventMeta(entry)</small></span><ScreenIcon Name="chevron-right" />
-                        </button>
-                    }
+            <section class="v2-panel v2-calendar" aria-labelledby="v2-calendar-heading" data-v2-scroll-panel>
+                <div class="v2-panel-heading"><h2 id="v2-calendar-heading"><ScreenIcon Name="calendar" />Nächste Termine</h2></div>
+                <div class="v2-events v2-scroll-list" id="v2-events" data-v2-scroll-list="3" tabindex="0" role="group" aria-labelledby="v2-calendar-heading">
+                    <div class="v2-scroll-rows">
+                        @foreach (var entry in upcoming)
+                        {
+                            var isToday = entry.Date == DateOnly.FromDateTime(now);
+                            <button type="button" class="v2-event @(isToday ? "is-today" : "")" @key="entry.Id" @onclick="@(() => OpenEvent(entry))" aria-label="@($"{entry.Title}, {(isToday ? "heute" : entry.Date.ToString("dd.MM.yyyy"))}, Details anzeigen")">
+                                <time datetime="@entry.Date.ToString("yyyy-MM-dd")"><strong>@entry.Date.ToString("dd")</strong><span>@entry.Date.ToString("MMM", Austrian).TrimEnd('.')</span></time>
+                                <span class="v2-event-copy"><span class="v2-event-title"><strong>@entry.Title</strong>@if (isToday) { <em class="v2-event-today">Heute</em> }</span><small>@EventMeta(entry)</small></span><ScreenIcon Name="chevron-right" />
+                            </button>
+                        }
+                    </div>
                     @if (upcoming.Length == 0)
                     {
-                        <div class="v2-empty"><ScreenIcon Name="calendar" /><h3>@(boardFailed ? "Termine nicht erreichbar" : boardLoaded ? "Keine anstehenden Termine" : "Termine werden geladen …")</h3><p>@(boardFailed ? "Der Abruf wird automatisch wiederholt." : "Termine aus dem Feuerwehrkalender erscheinen hier automatisch.")</p></div>
+                        <div class="v2-empty"><ScreenIcon Name="calendar" /><h3>@(boardFailed ? "Termine nicht erreichbar" : boardLoaded ? "Keine anstehenden Termine" : "Termine werden geladen …")</h3></div>
                     }
                 </div>
-                <div class="v2-card-foot"><span>@(boardFailed ? "Verbindung wird wiederhergestellt" : "Feuerwehrkalender")</span>
-                    @if (upcoming.Length > EventPageSize) { <button type="button" @onclick="NextEvents" aria-label="Weitere Termine">@(eventPage + 1) / @EventPages <ScreenIcon Name="arrow" /></button> }
-                    else { <span>@(upcoming.Length == 1 ? "1 Termin" : $"{upcoming.Length} Termine")</span> }
+                <div class="v2-list-controls" hidden="@(upcoming.Length <= 3)">
+                    <button type="button" data-v2-scroll-step="-1" aria-controls="v2-events" aria-label="Zu den vorherigen Terminen" disabled><span class="v2-list-chevron" aria-hidden="true"></span></button>
+                    <button type="button" data-v2-scroll-step="1" aria-controls="v2-events" aria-label="Zu den weiteren Terminen"><span class="v2-list-chevron" aria-hidden="true"></span></button>
                 </div>
             </section>
 
-            <section class="v2-panel v2-history" aria-labelledby="v2-history-heading" style="--v2-history-count:@(Math.Clamp(incidents.Count - 1, 1, board.ArchiveCount))">
-                <div class="v2-panel-heading"><h2 id="v2-history-heading"><ScreenIcon Name="archive" />Frühere Einsätze</h2><a href="/einsaetze" aria-label="Zur gesamten Einsatzchronik">Chronik <ScreenIcon Name="arrow" /></a></div>
-                <div class="v2-history-list">
-                    @foreach (var post in incidents.Skip(1).Take(board.ArchiveCount))
-                    {
-                        var alarm = Alarm(post.EinsatzTyp);
-                        <a class="v2-history-row" href="@($"/einsaetze/{post.Slug}")" @key="post.Id">
-                            <b class="v2-code" data-kind="@alarm.Kind">@alarm.Code</b>
-                            <span><strong>@post.GetLinkTitle()</strong><small>@post.EinsatzOrt</small></span>
-                            <time datetime="@post.Datum.ToString("yyyy-MM-dd")">@post.Datum.ToString("dd.MM.yy")</time>
-                        </a>
-                    }
-                    @if (incidents.Count < 2) { <div class="v2-empty"><p>Weitere Einsatzberichte erscheinen in der Chronik.</p></div> }
+            <section class="v2-panel v2-history" aria-labelledby="v2-history-heading" data-v2-scroll-panel>
+                <div class="v2-panel-heading"><h2 id="v2-history-heading"><ScreenIcon Name="archive" />Einsatzarchiv</h2><button type="button" class="v2-archive-toggle" @onclick="ToggleArchive" aria-expanded="@archiveExpanded.ToString().ToLowerInvariant()" aria-controls="v2-history-list" aria-label="@(archiveExpanded ? "Archiv verkleinern" : "Archiv vergrößern")"><ScreenIcon Name="@(archiveExpanded ? "close" : "fullscreen")" /></button><a href="/einsaetze" aria-label="Zur gesamten Einsatzchronik">Chronik <ScreenIcon Name="arrow" /></a></div>
+                <div class="v2-history-list v2-scroll-list" id="v2-history-list" data-v2-scroll-list="4" tabindex="0" role="group" aria-labelledby="v2-history-heading">
+                    <div class="v2-scroll-rows">
+                        @{ var displayedId = DisplayedIncident?.Id; }
+                        @foreach (var post in incidents)
+                        {
+                            var alarm = Alarm(post.EinsatzTyp);
+                            <button type="button" class="v2-history-row" @onclick="@(() => SelectIncident(post))" aria-current="@(post.Id == displayedId ? "true" : null)" aria-label="@($"{post.GetLinkTitle()} groß anzeigen")" @key="post.Id">
+                                <b class="v2-code" data-kind="@alarm.Kind">@alarm.Code</b>
+                                <span><strong>@post.GetLinkTitle()</strong><small>@post.EinsatzOrt</small></span>
+                                <time datetime="@post.Datum.ToString("yyyy-MM-dd")">@post.Datum.ToString("dd.MM.yy")</time>
+                            </button>
+                        }
+                    </div>
+                    @if (incidents.Count == 0) { <div class="v2-empty"><p>Keine Einsatzberichte verfügbar.</p></div> }
+                </div>
+                <div class="v2-list-controls" hidden="@(incidents.Count <= 4)">
+                    <button type="button" data-v2-scroll-step="-1" aria-controls="v2-history-list" aria-label="Zu den neueren Einsätzen" disabled><span class="v2-list-chevron" aria-hidden="true"></span></button>
+                    <button type="button" data-v2-scroll-step="1" aria-controls="v2-history-list" aria-label="Zu den älteren Einsätzen"><span class="v2-list-chevron" aria-hidden="true"></span></button>
                 </div>
             </section>
         </div>
@@ -142,40 +159,28 @@
     </div>
 
     <section class="v2-bulletin v2-panel" aria-labelledby="v2-bulletin-heading">
-        <div class="v2-bulletin-label"><ScreenIcon Name="pin" /><div><h2 id="v2-bulletin-heading">Einsatzrückblick</h2><span>Letzte 24 h · Umgebung zuerst</span></div></div>
+        <div class="v2-bulletin-label">
+            <ScreenIcon Name="pin" />
+            <div><h2 id="v2-bulletin-heading">Einsatzrückblick</h2><span>@(online && !regionFailed ? "Letzte 24 h · Umgebung zuerst" : "Letzter verfügbarer Stand")</span></div>
+        </div>
         <div class="v2-bulletin-items">
             @foreach (var report in VisibleRegional)
             {
                 <a class="v2-regional-item" href="@WastlHistory" target="_blank" rel="noopener noreferrer" @key="report.Id">
-                    <b class="v2-code" data-kind="@Alarm(report.Code).Kind">@report.Code</b><span><strong>@report.Title <i>·</i> @report.Place</strong><small>@RegionalTime(report) <i>·</i> @(report.Priority ? "Umgebung Rastenfeld" : "Niederösterreich")</small></span>
+                    <b class="v2-code" data-kind="@Alarm(report.Code).Kind">@report.Code</b>
+                    <span><strong>@report.Title <i>·</i> @report.Place</strong><small>@RegionalTime(report) <i>·</i> @(report.Priority ? "Umgebung Rastenfeld" : "Niederösterreich")</small></span>
                 </a>
             }
-            @if (regional.Length == 0) { <p class="v2-bulletin-empty">@(regionFailed ? "WASTL derzeit nicht erreichbar. Erneuter Abruf läuft automatisch." : regionLoaded ? "Keine Einsatzmeldungen in den letzten 24 Stunden verfügbar." : "Einsatzmeldungen werden geladen …")</p> }
-        </div>
-        <div class="v2-bulletin-nav">
-            @if (regional.Length > RegionalPageSize)
+            @if (regional.Length == 0)
             {
-                <button type="button" class="v2-round" @onclick="PreviousRegion" aria-label="Vorherige Einsatzmeldungen"><ScreenIcon Name="chevron-left" /></button>
-                <button type="button" class="v2-round v2-round-accent" @onclick="NextRegion" aria-label="Nächste Einsatzmeldungen"><ScreenIcon Name="chevron-right" /></button>
+                <p class="v2-bulletin-empty">@(regionFailed ? "WASTL derzeit nicht erreichbar." : regionLoaded ? "Keine Einsatzmeldungen in den letzten 24 Stunden." : "Einsatzmeldungen werden geladen …")</p>
             }
         </div>
+        <div class="v2-bulletin-nav" hidden="@(regional.Length <= RegionalPageSize)">
+            <button type="button" class="v2-round" @onclick="PreviousRegion" aria-label="Vorherige Einsatzmeldungen"><ScreenIcon Name="chevron-left" /></button>
+            <button type="button" class="v2-round" @onclick="NextRegion" aria-label="Nächste Einsatzmeldungen"><ScreenIcon Name="chevron-right" /></button>
+        </div>
     </section>
-
-    <footer class="v2-footer">
-        <div class="v2-footer-message" role="status">
-            @if (!online) { <span class="v2-connection-warning"><ScreenIcon Name="warning" />Offline · letzter verfügbarer Stand</span> }
-            else if (boardFailed || mapFailed || regionFailed || weatherFailed) { <span class="v2-connection-warning"><ScreenIcon Name="warning" />@(regionFailed ? "WASTL-Rückblick" : mapFailed ? "WASTL-Karte" : boardFailed ? "Kalender" : "Wetter") wird erneut abgerufen</span> }
-            else if (notices.ElementAtOrDefault(noticeIndex) is { } notice) { <ScreenIcon Name="notice" /><p><strong>@notice.Title</strong>@(string.IsNullOrWhiteSpace(notice.Details) ? "" : $" · {notice.Details}")</p> }
-            else { <span class="v2-system-state"><i></i>Feuerwehr Rastenfeld <span>· Gemeinsam im Einsatz. Seit 1871.</span></span> }
-        </div>
-        <div class="v2-tools">
-            <span class="v2-weather-credit">Wetter: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></span>
-            <button type="button" @onclick="TogglePause" aria-label="@(paused ? "Automatischen Wechsel fortsetzen" : "Automatischen Wechsel pausieren")" aria-pressed="@paused.ToString().ToLowerInvariant()" title="Automatischer Wechsel · Leertaste"><ScreenIcon Name="@(paused ? "play" : "pause")" /></button>
-            <button type="button" @onclick="RefreshNow" disabled="@refreshing" aria-label="Daten jetzt aktualisieren" title="Daten aktualisieren"><ScreenIcon Name="refresh" /></button>
-            <button type="button" @onclick="ToggleFullscreen" aria-label="Vollbild umschalten" title="Vollbild · F"><ScreenIcon Name="fullscreen" /></button>
-            <button type="button" @onclick="OpenHelp" aria-label="Hilfe zum Infoscreen" title="Hilfe · ?"><ScreenIcon Name="help" /></button>
-        </div>
-    </footer>
 
     @if (showHelp || selectedEvent is not null)
     {
@@ -192,10 +197,15 @@
                 }
                 else
                 {
-                    <span class="v2-dialog-eyebrow">FF Rastenfeld · Infoscreen V2</span><h2 id="v2-dialog-title">Alles auf einen Blick.</h2>
+                    <span class="v2-dialog-eyebrow">FF Rastenfeld · Infoscreen V2</span><h2 id="v2-dialog-title">Infoscreen bedienen</h2>
+                    <div class="v2-dialog-actions">
+                        <button type="button" @onclick="TogglePause" aria-pressed="@paused.ToString().ToLowerInvariant()"><ScreenIcon Name="@(paused ? "play" : "pause")" />@(paused ? "Wechsel fortsetzen" : "Wechsel pausieren")</button>
+                        <button type="button" @onclick="RefreshNow" disabled="@refreshing"><ScreenIcon Name="refresh" />Daten aktualisieren</button>
+                        <button type="button" @onclick="ToggleFullscreen"><ScreenIcon Name="fullscreen" />Vollbild umschalten</button>
+                    </div>
                     <p>Einsatzberichte und Bilder stammen aus der Feuerwehrchronik. Termine und Hinweise werden in der Redaktion unter „Infoscreen“ gepflegt.</p>
-                    <dl class="v2-shortcuts"><div><dt><kbd>F</kbd></dt><dd>Vollbild ein- oder ausschalten</dd></div><div><dt><kbd>Leertaste</kbd></dt><dd>Bilder, Termine und Meldungen pausieren</dd></div><div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Einsatzbilder durchblättern</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Dialog schließen</dd></div></dl>
-                    <p>Termine und Hinweise erscheinen nach dem Speichern in der Redaktion innerhalb von zehn Sekunden, ohne Website-Build. Die Uhr zeigt die Zeit in Österreich. WASTL-Karte und Einsatzrückblick werden jede Minute aktualisiert. Der Rückblick zeigt Alarmierungen der letzten 24 Stunden und sagt nichts über deren aktuellen Status aus. Wetterdaten werden alle 15 Minuten erneuert, bei Verbindungsproblemen jede Minute erneut angefragt.</p>
+                    <dl class="v2-shortcuts"><div><dt><kbd>F</kbd></dt><dd>Vollbild ein- oder ausschalten</dd></div><div><dt><kbd>Leertaste</kbd></dt><dd>Bilder, Hinweise und Rückblick pausieren</dd></div><div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Neueren oder älteren Einsatz öffnen</dd></div><div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Einsatzbilder durchblättern</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Dialog oder vergrößertes Archiv schließen</dd></div></dl>
+                    <p>Termine und Hinweise erscheinen nach dem Speichern in der Redaktion innerhalb von zehn Sekunden. Karte und Rückblick aktualisieren sich jede Minute, das Wetter alle 15 Minuten. Wetterdaten von <a class="v2-weather-source" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>.</p>
                     <p class="v2-dialog-note">Bei einer unterbrochenen Verbindung bleiben zuletzt geladene Inhalte sichtbar. Der Infoscreen verbindet sich automatisch erneut. Die Warnstufen der Karte kommen direkt von WASTL.</p>
                     <div class="v2-help-links"><a href="/infoscreen">Klassischer Infoscreen <ScreenIcon Name="arrow" /></a><a href="/admin" target="_blank" rel="noopener noreferrer">Zur Redaktion <ScreenIcon Name="external" /></a></div>
                 }

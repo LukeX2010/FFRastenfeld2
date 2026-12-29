@@ -1,5 +1,36 @@
 [
   {
+    "Id": 38,
+    "Slug": "lkw-bergung-auf-der-b38-a371dfdc",
+    "Titel": "LKW-Bergung auf der B38",
+    "Kategorie": "Einsätze",
+    "Datum": "2026-12-12T08:29:00",
+    "Kurztext": "LKW-Bergung auf der B38",
+    "Volltext": "Am Samstag, dem 12.12., wurden wir um 08:29 Uhr gemeinsam mit der @ff_peygarten_ottenstein zu einer LKW-Bergung alarmiert.\n\nAm Einsatzort angekommen, stellten wir fest, dass ein LKW auf der B38 in Fahrtrichtung Zierings hängen geblieben und zur Leitplanke gerutscht war.\n\nUnsere Aufgabe bestand darin, den LKW mithilfe unseres TLF und eines Abschleppseils wieder auf die Fahrbahn zu ziehen.\n\nNachdem das Fahrzeug erfolgreich geborgen worden war, konnten wir den Einsatzort verlassen und unsere Einsatzbereitschaft wiederherstellen",
+    "Bilder": [
+      {
+        "Pfad": "posts/lkw-bergung-auf-der-b38-a371dfdc/ebc15c1b777f14ee.jpg",
+        "Beschreibung": null
+      },
+      {
+        "Pfad": "posts/lkw-bergung-auf-der-b38-a371dfdc/6b9833a5ea0b1140.jpg",
+        "Beschreibung": null
+      },
+      {
+        "Pfad": "posts/lkw-bergung-auf-der-b38-a371dfdc/7f5893f747785b6a.jpg",
+        "Beschreibung": null
+      }
+    ],
+    "Emoji": "",
+    "BildPlaceholder": "🚒",
+    "EinsatzOrt": "B38",
+    "EinsatzTyp": "T1",
+    "EinsatzZeit": "08:29",
+    "EinsatzKraefte": 10,
+    "AdminDraftId": "8f6e3ce7-859e-469f-86e6-6db6a371dfdc",
+    "AdminPublicationHash": "3fd9185e328f4cf8c0fbb6a74822330146389d73aa0d39cdd3c279392a429acd"
+  },
+  {
     "Id": 37,
     "Slug": "lkw-bergung-auf-der-l8245-bei-rastenberg-36f51e38",
     "Titel": "Lkw-Bergung auf der L8245 bei Rastenberg",
